@@ -360,6 +360,53 @@ function recipients(value: string) {
   return to.map((address) => ({ emailAddress: { address } }));
 }
 
+const OUT_FILES = 20;
+const OUT_BYTES = 20_000_000;
+const SIMPLE_ATTACHMENT = 3_000_000;
+const UPLOAD_CHUNK = 320 * 1024 * 10;
+
+type OutFile = { filename: string; contentType: string; content: Buffer };
+
+async function attachHotmail(messageId: string, file: OutFile) {
+  const name = String(file.filename || "adjunto").replace(/[\r\n\0]/g, "").trim().slice(0, 120) || "adjunto";
+  const contentType = String(file.contentType || "application/octet-stream").slice(0, 160);
+  if (file.content.length <= SIMPLE_ATTACHMENT) {
+    await graphJson(`/me/messages/${encodeURIComponent(messageId)}/attachments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        "@odata.type": "#microsoft.graph.fileAttachment",
+        name,
+        contentType,
+        contentBytes: file.content.toString("base64"),
+      }),
+    });
+    return;
+  }
+  const session = await graphJson<{ uploadUrl?: string }>(`/me/messages/${encodeURIComponent(messageId)}/attachments/createUploadSession`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ AttachmentItem: { attachmentType: "file", name, size: file.content.length, contentType } }),
+  });
+  if (!session.uploadUrl) fail("FAILED");
+  let start = 0;
+  while (start < file.content.length) {
+    const end = Math.min(start + UPLOAD_CHUNK, file.content.length);
+    const slice = file.content.subarray(start, end);
+    const res = await fetch(session.uploadUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Length": String(slice.length),
+        "Content-Range": `bytes ${start}-${end - 1}/${file.content.length}`,
+      },
+      body: new Uint8Array(slice),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) fail("FAILED");
+    start = end;
+  }
+}
+
 export async function sendHotmail(input: {
   to: string;
   subject: string;
@@ -367,24 +414,15 @@ export async function sendHotmail(input: {
   replyId?: string;
   replyAll?: boolean;
   forwardId?: string;
-  files?: Array<{ filename: string; contentType: string; contentBase64: string }>;
+  files?: OutFile[];
 }) {
   const text = input.text.replace(/\0/g, "").trim().slice(0, 20_000);
-  const files = (input.files || []).slice(0, 8);
-  let total = 0;
-  const attachments = files.map((file) => {
-    const content = Buffer.from(file.contentBase64 || "", "base64");
-    total += content.length;
-    return {
-      "@odata.type": "#microsoft.graph.fileAttachment",
-      name: String(file.filename || "adjunto").slice(0, 120),
-      contentType: String(file.contentType || "application/octet-stream").slice(0, 160),
-      contentBytes: content.toString("base64"),
-    };
-  });
-  if (total > 3_000_000) fail("TOO_BIG");
+  const files = (input.files || []).filter((file) => file.content.length > 0).slice(0, OUT_FILES);
+  const total = files.reduce((sum, file) => sum + file.content.length, 0);
+  if (files.length > OUT_FILES || total > OUT_BYTES) fail("TOO_BIG");
   const replyId = input.replyId && messageIdOk(input.replyId) ? input.replyId : "";
   const forwardId = input.forwardId && messageIdOk(input.forwardId) ? input.forwardId : "";
+  let draftId = "";
   if (replyId || forwardId) {
     const pathName = forwardId ? "createForward" : input.replyAll ? "createReplyAll" : "createReply";
     const source = forwardId || replyId;
@@ -394,47 +432,30 @@ export async function sendHotmail(input: {
       body: JSON.stringify({ comment: text }),
     });
     if (!draft.id) fail("FAILED");
+    draftId = draft.id;
     if (forwardId) {
-      await graphJson(`/me/messages/${encodeURIComponent(draft.id)}`, {
+      await graphJson(`/me/messages/${encodeURIComponent(draftId)}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ toRecipients: recipients(input.to) }),
       });
     }
-    for (const file of attachments) {
-      await graphJson(`/me/messages/${encodeURIComponent(draft.id)}/attachments`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(file),
-      });
-    }
-    await graphJson(`/me/messages/${encodeURIComponent(draft.id)}/send`, { method: "POST" });
-    return;
-  }
-  if (!text && !attachments.length) fail("EMPTY");
-  const message = {
-    subject: input.subject.replace(/[\r\n\0]/g, "").trim().slice(0, 200) || "(sin asunto)",
-    body: { contentType: "Text", content: text || "Te envío los archivos adjuntos." },
-    toRecipients: recipients(input.to),
-    attachments,
-  };
-  try {
-    await graphJson("/me/sendMail", {
+  } else {
+    if (!text && !files.length) fail("EMPTY");
+    const draft = await graphJson<{ id?: string }>("/me/messages", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        message: { ...message, from: { emailAddress: { address: HOTMAIL_MAILBOX.address, name: HOTMAIL_MAILBOX.fromName } } },
-        saveToSentItems: true,
+        subject: input.subject.replace(/[\r\n\0]/g, "").trim().slice(0, 200) || "(sin asunto)",
+        body: { contentType: "Text", content: text || "Te envío los archivos adjuntos." },
+        toRecipients: recipients(input.to),
       }),
     });
-  } catch (err) {
-    if (!(err instanceof Error) || err.message !== "FAILED") throw err;
-    await graphJson("/me/sendMail", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, saveToSentItems: true }),
-    });
+    if (!draft.id) fail("FAILED");
+    draftId = draft.id;
   }
+  for (const file of files) await attachHotmail(draftId, file);
+  await graphJson(`/me/messages/${encodeURIComponent(draftId)}/send`, { method: "POST" });
 }
 
 export function hotmailMailError(err: unknown): { status: number; error: string; connect?: string } {
@@ -447,7 +468,7 @@ export function hotmailMailError(err: unknown): { status: number; error: string;
   if (message === "MISSING_MESSAGE") return { status: 404, error: "Ese mensaje ya no está." };
   if (message === "BAD_RECIPIENT") return { status: 400, error: "El destinatario no es un correo válido." };
   if (message === "EMPTY") return { status: 400, error: "Escribe el mensaje antes de enviarlo." };
-  if (message === "TOO_BIG") return { status: 413, error: "Hotmail admite hasta 8 archivos y 3 MB." };
+  if (message === "TOO_BIG") return { status: 413, error: "Hotmail admite hasta 20 archivos y 20 MB." };
   if (message === "BAD_FOLDER") return { status: 400, error: "Esa carpeta no existe." };
   if (message === "BUSY") return { status: 429, error: "Hotmail está ocupado. Prueba otra vez en un momento." };
   if (err instanceof Error && err.name === "TimeoutError") return { status: 504, error: "Hotmail ha tardado demasiado." };

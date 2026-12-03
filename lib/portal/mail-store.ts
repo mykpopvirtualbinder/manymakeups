@@ -11,7 +11,7 @@ import { MAIL_FONT, messageToHtml, messageToPlain } from "./mail-text";
 const ROOT = path.join(process.cwd(), "data");
 const MAX_STORED_FILES = 12;
 const MAX_STORED_BYTES = 16_000_000;
-const MAX_OUT_FILES = 8;
+const MAX_OUT_FILES = 20;
 const MAX_OUT_BYTES = 20_000_000;
 
 export type MailFile = {
@@ -585,7 +585,7 @@ export function publicMailError(err: unknown) {
   const message = err instanceof Error ? err.message : "";
   if (message === "BAD_RECIPIENT") return { status: 400, error: "El destinatario no es un correo válido." };
   if (message === "EMPTY_BODY") return { status: 400, error: "Escribe el mensaje antes de enviarlo." };
-  if (message === "TOO_BIG") return { status: 413, error: "Cada envío admite hasta 8 archivos y 20 MB." };
+  if (message === "TOO_BIG") return { status: 413, error: "Cada envío admite hasta 20 archivos y 20 MB." };
   if (message === "BAD_FILE") return { status: 400, error: "No se ha podido leer un adjunto." };
   if (message === "BAD_ACCOUNT") return { status: 400, error: "Esa cuenta no está en el estudio." };
   if (message === "MISSING_RESEND") return { status: 503, error: "Falta RESEND_API_KEY en Vercel." };

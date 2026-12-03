@@ -89,3 +89,56 @@ export async function binderAct(body: Record<string, unknown>) {
   const json = (await res.json()) as { error?: string };
   if (!res.ok) failure(res.status, json.error || "");
 }
+
+const BINDER_CHUNK = 2_000_000;
+
+export async function sendBinderMessage(input: {
+  to: string;
+  subject: string;
+  text: string;
+  inReplyTo?: string;
+  forwardId?: string;
+  files: Array<{ filename: string; contentType: string; content: Buffer }>;
+}) {
+  const files = input.files.filter((file) => file.content.length > 0);
+  const total = files.reduce((sum, file) => sum + file.content.length, 0);
+  const letter = {
+    to: input.to,
+    subject: input.subject,
+    text: input.text,
+    inReplyTo: input.inReplyTo || "",
+    forwardId: input.forwardId || "",
+  };
+  if (total <= BINDER_CHUNK) {
+    await binderAct({
+      action: "send",
+      ...letter,
+      files: files.map((file) => ({
+        filename: file.filename,
+        contentType: file.contentType,
+        contentBase64: file.content.toString("base64"),
+      })),
+    });
+    return;
+  }
+  const staged: string[] = [];
+  for (const file of files) {
+    const uploadId = crypto.randomUUID();
+    const parts = Math.max(1, Math.ceil(file.content.length / BINDER_CHUNK));
+    for (let seq = 0; seq < parts; seq += 1) {
+      const slice = file.content.subarray(seq * BINDER_CHUNK, Math.min(file.content.length, (seq + 1) * BINDER_CHUNK));
+      await binderAct({
+        action: "stage",
+        uploadId,
+        seq,
+        parts,
+        totalBytes: file.content.length,
+        filename: file.filename,
+        contentType: file.contentType,
+        contentBase64: slice.toString("base64"),
+      });
+    }
+    staged.push(uploadId);
+  }
+  await binderAct({ action: "send", ...letter, staged });
+}

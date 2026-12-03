@@ -89,7 +89,7 @@ function TrayChoice({ label, active, onClick }: { label: string; active: boolean
   );
 }
 
-const MAX_FILES = 8;
+const MAX_FILES = 20;
 const MAX_BYTES = 20_000_000;
 const DIRECT_LIMIT = 3_200_000;
 
@@ -587,15 +587,14 @@ export function MailDesk() {
     const chosen = files.slice(0, MAX_FILES);
     const weight = chosen.reduce((sum, file) => sum + file.size, 0) + compose.forwardFiles.reduce((sum, file) => sum + file.size, 0);
     const outside = compose.from === "binder" || compose.from === "hotmail";
-    const counted = compose.from === "hotmail" ? chosen.reduce((sum, file) => sum + file.size, 0) : weight;
-    if (files.length + compose.forwardFiles.length > MAX_FILES || counted > (outside ? compose.from === "hotmail" ? 3_000_000 : 3_500_000 : MAX_BYTES)) {
-      setError(compose.from === "hotmail" ? "Hotmail admite hasta 8 archivos y 3 MB." : compose.from === "binder" ? "My K-pop Binder admite hasta 8 archivos y 3 MB." : "Cada envío admite hasta 8 archivos y 20 MB.");
+    if (files.length + compose.forwardFiles.length > MAX_FILES || weight > MAX_BYTES) {
+      setError(compose.from === "hotmail" ? "Hotmail admite hasta 20 archivos y 20 MB." : compose.from === "binder" ? "My K-pop Binder admite hasta 20 archivos y 20 MB." : "Cada envío admite hasta 20 archivos y 20 MB.");
       return;
     }
     setSending(true);
     setError("");
     try {
-      const heavy = !outside && (weight > DIRECT_LIMIT || chosen.some((file) => file.size > DIRECT_LIMIT));
+      const heavy = weight > DIRECT_LIMIT || chosen.some((file) => file.size > DIRECT_LIMIT);
       setPhase(heavy && chosen.length ? "Subiendo archivos…" : "Enviando…");
       let res: Response;
       if (heavy) {
@@ -623,6 +622,8 @@ export function MailDesk() {
             text: outside ? messageToPlain(compose.text) : compose.text,
             inReplyTo: compose.inReplyTo,
             forwardId: compose.forwardId,
+            replyId: compose.replyId,
+            replyAll: compose.replyAll,
             files: sent,
           }),
         });
@@ -1018,7 +1019,7 @@ export function MailDesk() {
                     ))}
                   </ul>
                 ) : null}
-                <p className="mt-2 text-[0.68rem] text-ash">{box.key === "binder" ? "Sale como STAFF My K-Pop Binder. Hasta 8 archivos y 3 MB." : box.key === "hotmail" ? "Sale como Ana Belén Martínez. Hasta 8 archivos y 3 MB." : "Hasta 8 archivos y 20 MB. Quien lo reciba verá este fondo y esta firma."}</p>
+                <p className="mt-2 text-[0.68rem] text-ash">{box.key === "binder" ? "Sale como STAFF My K-Pop Binder. Hasta 20 archivos y 20 MB." : box.key === "hotmail" ? "Sale como Ana Belén Martínez. Hasta 20 archivos y 20 MB." : "Hasta 20 archivos y 20 MB. Quien lo reciba verá este fondo y esta firma."}</p>
                 {box.signature ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={box.signature} alt="Firma" className="mt-4 w-[193px] max-w-full" />

@@ -13,7 +13,7 @@ import {
   setMessagesSeen,
   unseenSnapshot,
 } from "@/lib/portal/mail-store";
-import { binderAct, binderMailError, binderUnseen, listBinder, readBinder, readBinderFile } from "@/lib/portal/binder-mail";
+import { binderAct, binderMailError, binderUnseen, listBinder, readBinder, readBinderFile, sendBinderMessage } from "@/lib/portal/binder-mail";
 import { hotmailAct, hotmailMailError, hotmailUnseen, listHotmail, readHotmail, readHotmailFile, sendHotmail } from "@/lib/portal/microsoft-mail";
 import { MAILBOXES, mailboxByKey, type MailFolder, type MailboxKey } from "@/lib/portal/mailboxes";
 import { mailPreviewEnabled, previewById, previewSummaries } from "@/lib/portal/mail-preview";
@@ -204,6 +204,49 @@ export async function GET(req: Request) {
 }
 
 type SendFile = { pathname?: string; filename?: string; contentType?: string };
+type OutFile = { filename: string; contentType: string; content: Buffer };
+
+const OUT_FILES = 20;
+const OUT_BYTES = 20_000_000;
+
+function limitError(account: "hotmail" | "binder" | "studio") {
+  const error = account === "hotmail"
+    ? "Hotmail admite hasta 20 archivos y 20 MB."
+    : account === "binder"
+      ? "My K-pop Binder admite hasta 20 archivos y 20 MB."
+      : "Cada envío admite hasta 20 archivos y 20 MB.";
+  return NextResponse.json({ error }, { status: 413 });
+}
+
+async function filesFromForm(form: FormData) {
+  const uploads = form.getAll("files").filter((item): item is File => item instanceof File && item.size > 0);
+  let total = 0;
+  const files: OutFile[] = [];
+  for (const file of uploads) {
+    total += file.size;
+    files.push({
+      filename: file.name,
+      contentType: file.type || "application/octet-stream",
+      content: Buffer.from(await file.arrayBuffer()),
+    });
+  }
+  return { files, total };
+}
+
+async function filesFromList(listed: SendFile[]) {
+  let total = 0;
+  const files: OutFile[] = [];
+  for (const file of listed) {
+    const content = await readOutbox(String(file.pathname || ""));
+    total += content.length;
+    files.push({
+      filename: String(file.filename || "archivo"),
+      contentType: String(file.contentType || "application/octet-stream"),
+      content,
+    });
+  }
+  return { files, total };
+}
 
 export async function POST(req: Request) {
   const admin = await requireAdmin();
@@ -214,40 +257,21 @@ export async function POST(req: Request) {
       const form = await req.formData();
       const accountName = String(form.get("account") || "");
       if (accountName === "binder") {
-        const uploads = form.getAll("files").filter((item): item is File => item instanceof File && item.size > 0).slice(0, 8);
-        let total = 0;
-        const files = await Promise.all(uploads.map(async (file) => {
-          total += file.size;
-          return {
-            filename: file.name,
-            contentType: file.type || "application/octet-stream",
-            contentBase64: Buffer.from(await file.arrayBuffer()).toString("base64"),
-          };
-        }));
-        if (total > 3_500_000) return NextResponse.json({ error: "My K-pop Binder admite hasta 8 archivos y 3 MB." }, { status: 400 });
-        await binderAct({
-          action: "send",
+        const packed = await filesFromForm(form);
+        if (packed.files.length > OUT_FILES || packed.total > OUT_BYTES) return limitError("binder");
+        await sendBinderMessage({
           to: String(form.get("to") || ""),
           subject: String(form.get("subject") || ""),
           text: String(form.get("text") || ""),
           inReplyTo: String(form.get("inReplyTo") || ""),
           forwardId: String(form.get("forwardId") || ""),
-          files,
+          files: packed.files,
         });
         return NextResponse.json({ ok: true });
       }
       if (accountName === "hotmail") {
-        const uploads = form.getAll("files").filter((item): item is File => item instanceof File && item.size > 0).slice(0, 8);
-        let total = 0;
-        const files = await Promise.all(uploads.map(async (file) => {
-          total += file.size;
-          return {
-            filename: file.name,
-            contentType: file.type || "application/octet-stream",
-            contentBase64: Buffer.from(await file.arrayBuffer()).toString("base64"),
-          };
-        }));
-        if (total > 3_000_000) return NextResponse.json({ error: "Hotmail admite hasta 8 archivos y 3 MB." }, { status: 400 });
+        const packed = await filesFromForm(form);
+        if (packed.files.length > OUT_FILES || packed.total > OUT_BYTES) return limitError("hotmail");
         await sendHotmail({
           to: String(form.get("to") || ""),
           subject: String(form.get("subject") || ""),
@@ -255,18 +279,15 @@ export async function POST(req: Request) {
           replyId: String(form.get("replyId") || ""),
           replyAll: String(form.get("replyAll") || "") === "1",
           forwardId: String(form.get("forwardId") || ""),
-          files,
+          files: packed.files,
         });
         return NextResponse.json({ ok: true });
       }
       const box = mailboxByKey(accountName);
       if (!box) return NextResponse.json({ error: "Esa cuenta no está en el estudio." }, { status: 400 });
-      const uploads = form.getAll("files").filter((item): item is File => item instanceof File && item.size > 0);
-      const attachments = await Promise.all(uploads.slice(0, 8).map(async (file) => ({
-        filename: file.name,
-        contentType: file.type || "application/octet-stream",
-        content: Buffer.from(await file.arrayBuffer()),
-      })));
+      const packed = await filesFromForm(form);
+      if (packed.files.length > OUT_FILES || packed.total > OUT_BYTES) return limitError("studio");
+      const attachments = packed.files;
       const sent = await sendMail({
         account: box.key,
         to: String(form.get("to") || ""),
@@ -290,6 +311,8 @@ export async function POST(req: Request) {
       text?: string;
       inReplyTo?: string;
       forwardId?: string;
+      replyId?: string;
+      replyAll?: boolean;
       files?: SendFile[];
     };
     if (body.account === "hotmail") {
@@ -299,7 +322,27 @@ export async function POST(req: Request) {
         await hotmailAct({ action: body.action, folder, ids, seen: Boolean(body.seen), destination: body.destination || "" });
         return NextResponse.json({ ok: true });
       }
-      return NextResponse.json({ error: "Hotmail admite hasta 8 archivos y 3 MB." }, { status: 400 });
+      if (body.action === "send") {
+        const listed = Array.isArray(body.files) ? body.files : [];
+        const pathnames = listed.map((file) => String(file.pathname || ""));
+        try {
+          const packed = await filesFromList(listed);
+          if (packed.files.length > OUT_FILES || packed.total > OUT_BYTES) return limitError("hotmail");
+          await sendHotmail({
+            to: String(body.to || ""),
+            subject: String(body.subject || ""),
+            text: String(body.text || ""),
+            replyId: String(body.replyId || ""),
+            replyAll: Boolean(body.replyAll),
+            forwardId: String(body.forwardId || ""),
+            files: packed.files,
+          });
+          return NextResponse.json({ ok: true });
+        } finally {
+          await Promise.all(pathnames.map((pathname) => dropOutbox(pathname)));
+        }
+      }
+      return NextResponse.json({ error: "Acción desconocida." }, { status: 400 });
     }
     if (body.account === "binder") {
       const folder = parseFolder(body.folder) || "inbox";
@@ -316,7 +359,23 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
       if (body.action === "send") {
-        return NextResponse.json({ error: "My K-pop Binder admite hasta 8 archivos y 3 MB." }, { status: 400 });
+        const listed = Array.isArray(body.files) ? body.files : [];
+        const pathnames = listed.map((file) => String(file.pathname || ""));
+        try {
+          const packed = await filesFromList(listed);
+          if (packed.files.length > OUT_FILES || packed.total > OUT_BYTES) return limitError("binder");
+          await sendBinderMessage({
+            to: String(body.to || ""),
+            subject: String(body.subject || ""),
+            text: String(body.text || ""),
+            inReplyTo: String(body.inReplyTo || ""),
+            forwardId: String(body.forwardId || ""),
+            files: packed.files,
+          });
+          return NextResponse.json({ ok: true });
+        } finally {
+          await Promise.all(pathnames.map((pathname) => dropOutbox(pathname)));
+        }
       }
       return NextResponse.json({ error: "Acción desconocida." }, { status: 400 });
     }
