@@ -49,7 +49,7 @@ type View =
   | { id: "all-sent" }
   | { id: "all-junk" }
   | { id: "all-trash" }
-  | { id: "box"; account: DeskKey; folder: MailFolder };
+  | { id: "box"; account: DeskKey; folder: MailFolder | "drafts" };
 
 function describe(next: View): { account: DeskKey | "all"; folder: MailFolder | "drafts" } {
   if (next.id === "global-inbox") return { account: "all", folder: "inbox" };
@@ -82,6 +82,7 @@ function trayTitle(next: View) {
   if (next.id === "all-junk") return "No deseados";
   if (next.id === "all-trash") return "Papelera";
   if (next.id === "all-inbox") return accountLabel(next.account);
+  if (next.folder === "drafts") return `${accountLabel(next.account)} · Borradores`;
   const folder = FOLDERS.find((entry) => entry.id === next.folder)?.label || "";
   return `${accountLabel(next.account)} · ${folder}`;
 }
@@ -385,6 +386,7 @@ export function MailDesk() {
     baseline: { to: string; subject: string; text: string; files: string };
   } | null>(null);
   const [draftCount, setDraftCount] = useState(0);
+  const [draftCounts, setDraftCounts] = useState<Counts>({ info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0 });
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [phase, setPhase] = useState("");
@@ -421,13 +423,15 @@ export function MailDesk() {
     setConnect("");
     try {
       const params = next.folder === "drafts" ? new URLSearchParams({ drafts: "1" }) : new URLSearchParams({ account: next.account, folder: next.folder });
+      if (next.folder === "drafts" && next.account !== "all") params.set("account", next.account);
       const res = await fetch(`/api/admin/mail?${params}`, { cache: "no-store" });
-      const json = (await res.json()) as { messages?: MailSummary[]; count?: number; error?: string; connect?: string };
+      const json = (await res.json()) as { messages?: MailSummary[]; count?: number; counts?: Counts; error?: string; connect?: string };
       if (!res.ok) {
         setConnect(json.connect || "");
         throw new Error(json.error || "No se ha podido abrir la bandeja.");
       }
       if (typeof json.count === "number") setDraftCount(json.count);
+      if (json.counts) setDraftCounts(json.counts);
       setMessages(json.messages || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se ha podido abrir la bandeja.");
@@ -441,8 +445,9 @@ export function MailDesk() {
     void (async () => {
       try {
         const params = place.folder === "drafts" ? new URLSearchParams({ drafts: "1" }) : new URLSearchParams({ account: place.account, folder: place.folder });
+        if (place.folder === "drafts" && place.account !== "all") params.set("account", place.account);
         const res = await fetch(`/api/admin/mail?${params}`, { cache: "no-store" });
-        const json = (await res.json()) as { messages?: MailSummary[]; count?: number; error?: string; connect?: string };
+        const json = (await res.json()) as { messages?: MailSummary[]; count?: number; counts?: Counts; error?: string; connect?: string };
         if (dead) return;
         if (!res.ok) {
           setConnect(json.connect || "");
@@ -450,6 +455,7 @@ export function MailDesk() {
         }
         setConnect("");
         if (typeof json.count === "number") setDraftCount(json.count);
+        if (json.counts) setDraftCounts(json.counts);
         setMessages(json.messages || []);
         setError("");
       } catch (err) {
@@ -484,8 +490,9 @@ export function MailDesk() {
         seen.ids = ids;
         window.dispatchEvent(new CustomEvent("mm-unseen", { detail: json }));
         const drafts = await fetch("/api/admin/mail?drafts=1", { cache: "no-store" });
-        const listed = (await drafts.json()) as { count?: number };
+        const listed = (await drafts.json()) as { count?: number; counts?: Counts };
         if (!dead && drafts.ok && typeof listed.count === "number") setDraftCount(listed.count);
+        if (!dead && drafts.ok && listed.counts) setDraftCounts(listed.counts);
       } catch {
         /* the next pass retries */
       }
@@ -723,6 +730,7 @@ export function MailDesk() {
       setNotice(json.warning || "");
       composeEpoch.current += 1;
       setDraftCount((count) => Math.max(0, count - 1));
+      setDraftCounts((prev) => ({ ...prev, [compose.from]: Math.max(0, (prev[compose.from] || 0) - 1) }));
       setCompose(null);
       setFiles([]);
       setSelected(null);
@@ -765,8 +773,9 @@ export function MailDesk() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete-draft", ids: [current.id] }),
       });
-      const json = (await res.json()) as { count?: number };
+      const json = (await res.json()) as { count?: number; counts?: Counts };
       if (res.ok && typeof json.count === "number") setDraftCount(json.count);
+      if (res.ok && json.counts) setDraftCounts(json.counts);
       return "empty";
     }
     const attachments = [...current.savedFiles];
@@ -807,9 +816,10 @@ export function MailDesk() {
         },
       }),
     });
-    const json = (await res.json()) as { count?: number };
+    const json = (await res.json()) as { count?: number; counts?: Counts };
     if (!res.ok) return "failed";
     if (typeof json.count === "number") setDraftCount(json.count);
+    if (json.counts) setDraftCounts(json.counts);
     if (options?.quiet || composeEpoch.current !== epoch) return "saved";
     const mark = attachments.map((file) => file.pathname).join("|");
     const next = { ...current, savedFiles: attachments, baseline: { to: current.to, subject: current.subject, text: current.text, files: mark } };
@@ -869,12 +879,13 @@ export function MailDesk() {
         files: uploaded,
       }),
     });
-    const json = (await res.json()) as { id?: string; count?: number; error?: string; warning?: string };
+    const json = (await res.json()) as { id?: string; count?: number; counts?: Counts; error?: string; warning?: string };
     if (!res.ok || !json.id) return "failed";
     if (json.warning) setError(json.warning);
     hotmailIds.current.set(current.id, json.id);
     attachedKeys.current.set(current.id, known);
     if (typeof json.count === "number") setDraftCount(json.count);
+    if (json.counts) setDraftCounts(json.counts);
     if (!options?.quiet && composeEpoch.current === epoch) {
       const next = { ...current, baseline: { to: current.to, subject: current.subject, text: current.text, files: current.savedFiles.map((file) => file.pathname).join("|") } };
       composeRef.current = next;
@@ -1001,17 +1012,19 @@ export function MailDesk() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "delete-draft", ids: local }),
       });
-      const json = (await res.json()) as { error?: string; count?: number };
+      const json = (await res.json()) as { error?: string; count?: number; counts?: Counts };
       if (!res.ok) {
         setError(json.error || "No se ha podido borrar el borrador.");
         return;
       }
       if (typeof json.count === "number") setDraftCount(json.count);
+      if (json.counts) setDraftCounts(json.counts);
     }
     if (remote.length) {
       const listed = await fetch("/api/admin/mail?drafts=1", { cache: "no-store" });
-      const body = (await listed.json()) as { count?: number };
+      const body = (await listed.json()) as { count?: number; counts?: Counts };
       if (listed.ok && typeof body.count === "number") setDraftCount(body.count);
+      if (listed.ok && body.counts) setDraftCounts(body.counts);
     }
     setMessages((prev) => prev.filter((item) => !ids.includes(item.id)));
     setPicked([]);
@@ -1131,10 +1144,10 @@ export function MailDesk() {
                 {counts[item.key] ? <span className="font-bold tabular-nums text-sm text-ink">{counts[item.key]}</span> : null}
               </button>
               <div className="mt-1 grid">
-                {FOLDERS.map((entry) => {
+                {FOLDERS.flatMap((entry) => {
                   const active = view.id === "box" && view.account === item.key && view.folder === entry.id;
                   const count = entry.id === "inbox" ? counts[item.key] : 0;
-                  return (
+                  const button = (
                     <button
                       key={entry.id}
                       type="button"
@@ -1146,6 +1159,21 @@ export function MailDesk() {
                       {count ? <span className="font-bold tabular-nums">{count}</span> : null}
                     </button>
                   );
+                  if (entry.id !== "inbox") return [button];
+                  const draftsActive = view.id === "box" && view.account === item.key && view.folder === "drafts";
+                  const drafts = draftCounts[item.key] || 0;
+                  return [button, (
+                    <button
+                      key="drafts"
+                      type="button"
+                      onClick={() => openView({ id: "box", account: item.key, folder: "drafts" })}
+                      className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${draftsActive ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                    >
+                      <span className="text-ash"><Icon name="draft" /></span>
+                      <span className={`min-w-0 flex-1 truncate ${drafts ? "font-semibold" : ""}`}>Borradores</span>
+                      {drafts ? <span className="font-bold tabular-nums">{drafts}</span> : null}
+                    </button>
+                  )];
                 })}
               </div>
             </section>
@@ -1194,14 +1222,26 @@ export function MailDesk() {
                 {ACCOUNTS.map((item) => (
                   <div key={item.key}>
                     <p className="mt-1 px-3 py-1 text-[0.68rem] uppercase tracking-[0.14em] text-ash">{item.label}</p>
-                    {FOLDERS.map((entry) => (
-                      <TrayChoice
-                        key={entry.id}
-                        label={entry.label}
-                        active={view.id === "box" && view.account === item.key && view.folder === entry.id}
-                        onClick={() => pickTray({ id: "box", account: item.key, folder: entry.id })}
-                      />
-                    ))}
+                    {FOLDERS.flatMap((entry) => {
+                      const choice = (
+                        <TrayChoice
+                          key={entry.id}
+                          label={entry.label}
+                          active={view.id === "box" && view.account === item.key && view.folder === entry.id}
+                          onClick={() => pickTray({ id: "box", account: item.key, folder: entry.id })}
+                        />
+                      );
+                      if (entry.id !== "inbox") return [choice];
+                      const drafts = draftCounts[item.key] || 0;
+                      return [choice, (
+                        <TrayChoice
+                          key="drafts"
+                          label={`Borradores${drafts ? ` (${drafts})` : ""}`}
+                          active={view.id === "box" && view.account === item.key && view.folder === "drafts"}
+                          onClick={() => pickTray({ id: "box", account: item.key, folder: "drafts" })}
+                        />
+                      )];
+                    })}
                   </div>
                 ))}
               </div>

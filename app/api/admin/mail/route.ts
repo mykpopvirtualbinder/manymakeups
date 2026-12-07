@@ -75,8 +75,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ counts, items });
   }
   if (url.searchParams.get("drafts") === "1") {
-    const folder = await draftFolder();
-    return NextResponse.json({ count: folder.count, messages: folder.messages });
+    const folder = await draftFolder(url.searchParams.get("account") || "");
+    return NextResponse.json({ count: folder.count, messages: folder.messages, counts: folder.counts });
   }
   const draftId = url.searchParams.get("draft") || "";
   if (draftId) {
@@ -224,7 +224,7 @@ type OutFile = { filename: string; contentType: string; content: Buffer };
 const OUT_FILES = 20;
 const OUT_BYTES = 20_000_000;
 
-async function draftFolder() {
+async function draftFolder(account = "") {
   const local = await listDrafts();
   let hotmail: Awaited<ReturnType<typeof listHotmailDrafts>> = [];
   try {
@@ -232,6 +232,7 @@ async function draftFolder() {
   } catch {
     hotmail = [];
   }
+  const counts = { info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0 };
   const messages = [
     ...local.map((row) => ({
       id: row.id,
@@ -258,7 +259,9 @@ async function draftFolder() {
       remote: true,
     })),
   ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return { count: messages.length, messages };
+  for (const row of messages) counts[row.account] += 1;
+  const visible = account && account in counts ? messages.filter((row) => row.account === account) : messages;
+  return { count: messages.length, messages: visible, counts };
 }
 
 function limitError(account: "hotmail" | "binder" | "studio") {
@@ -390,7 +393,7 @@ export async function POST(req: Request) {
       try {
         const draft = await saveDraft(body.draft || {});
         const folder = await draftFolder();
-        return NextResponse.json({ draft, count: folder.count });
+        return NextResponse.json({ draft, count: folder.count, counts: folder.counts });
       } catch (err) {
         if (err instanceof Error && err.message === "TOO_BIG") return limitError("studio");
         return NextResponse.json({ error: "No se ha podido guardar el borrador." }, { status: 400 });
@@ -399,7 +402,7 @@ export async function POST(req: Request) {
     if (body.action === "delete-draft") {
       await deleteDrafts(Array.isArray(body.ids) ? body.ids : []);
       const folder = await draftFolder();
-      return NextResponse.json({ ok: true, count: folder.count });
+      return NextResponse.json({ ok: true, count: folder.count, counts: folder.counts });
     }
     if (body.action === "save-hotmail-draft") {
       const listed = Array.isArray(body.files) ? body.files : [];
@@ -415,7 +418,7 @@ export async function POST(req: Request) {
           files: packed.files,
         });
         const folder = await draftFolder();
-        return NextResponse.json({ id: saved.id, warning: saved.warning, count: folder.count });
+        return NextResponse.json({ id: saved.id, warning: saved.warning, count: folder.count, counts: folder.counts });
       } catch (err) {
         const pub = hotmailMailError(err);
         return NextResponse.json({ error: pub.error, connect: pub.connect }, { status: pub.status });
