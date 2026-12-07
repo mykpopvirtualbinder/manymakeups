@@ -39,6 +39,7 @@ type GraphMessage = {
   toRecipients?: GraphAddress[];
   receivedDateTime?: string;
   sentDateTime?: string;
+  lastModifiedDateTime?: string;
   isRead?: boolean;
   hasAttachments?: boolean;
   internetMessageId?: string;
@@ -253,6 +254,69 @@ export async function finishLogin(code: string, verifier: string) {
   });
 }
 
+export async function listHotmailDrafts() {
+  const select = "id,subject,toRecipients,receivedDateTime,sentDateTime,lastModifiedDateTime,hasAttachments";
+  const ordered = `/me/mailFolders/drafts/messages?$top=40&$select=${select}&$orderby=lastModifiedDateTime desc`;
+  const plain = `/me/mailFolders/drafts/messages?$top=40&$select=${select}`;
+  const listed = await graphJson<{ value?: GraphMessage[] }>(ordered).catch(() => graphJson<{ value?: GraphMessage[] }>(plain));
+  return (listed.value || []).flatMap((row) => {
+    if (!messageIdOk(row.id || "")) return [];
+    const to = (row.toRecipients || []).map((item) => addressText(item)).filter(Boolean).join(", ");
+    return [{
+      id: row.id || "",
+      to,
+      subject: row.subject || "(sin asunto)",
+      files: row.hasAttachments ? 1 : 0,
+      createdAt: row.lastModifiedDateTime || row.receivedDateTime || row.sentDateTime || new Date().toISOString(),
+    }];
+  });
+}
+
+function draftRecipients(value: string) {
+  const to = Array.from(value.matchAll(/[^\s<>,;"]+@[^\s<>,;"]+/g)).map((match) => match[0]);
+  if (!value.trim()) return [];
+  if (!to.length || to.length > 10) return null;
+  return to.map((address) => ({ emailAddress: { address } }));
+}
+
+export async function saveHotmailDraft(input: { id?: string; to: string; subject: string; text: string; files?: OutFile[] }) {
+  const text = input.text.replace(/\0/g, "").slice(0, 80_000);
+  const subject = input.subject.replace(/[\r\n\0]/g, "").trim().slice(0, 200);
+  const toRecipients = draftRecipients(input.to);
+  const files = (input.files || []).filter((file) => file.content.length > 0).slice(0, OUT_FILES);
+  const total = files.reduce((sum, file) => sum + file.content.length, 0);
+  if (files.length > OUT_FILES || total > OUT_BYTES) fail("TOO_BIG");
+  const payload: { subject: string; body: { contentType: "Text"; content: string }; toRecipients?: ReturnType<typeof recipients> } = {
+    subject,
+    body: { contentType: "Text", content: text },
+  };
+  if (toRecipients) payload.toRecipients = toRecipients;
+  let id = input.id && messageIdOk(input.id) ? input.id : "";
+  if (id) {
+    try {
+      await graphJson(`/me/messages/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+    } catch (err) {
+      if (!(err instanceof Error) || err.message !== "MISSING_MESSAGE") throw err;
+      id = "";
+    }
+  }
+  if (!id) {
+    const draft = await graphJson<{ id?: string }>("/me/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!draft.id || !messageIdOk(draft.id)) fail("FAILED");
+    id = draft.id;
+  }
+  for (const file of files) await attachHotmail(id, file);
+  return { id, warning: toRecipients ? "" : input.to.trim() ? "El destinatario no es un correo válido." : "" };
+}
+
 export async function listHotmail(folder: MailFolder) {
   const box = FOLDER_ID[folder];
   const select = "id,subject,from,toRecipients,receivedDateTime,sentDateTime,isRead,hasAttachments,internetMessageId";
@@ -355,8 +419,8 @@ export async function hotmailAct(body: { action?: string; ids?: string[]; seen?:
 }
 
 function recipients(value: string) {
-  const to = value.split(/[,;]/).map((part) => part.trim()).filter(Boolean);
-  if (!to.length || to.length > 10 || to.some((address) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address))) fail("BAD_RECIPIENT");
+  const to = Array.from(value.matchAll(/[^\s<>,;"]+@[^\s<>,;"]+/g)).map((match) => match[0]);
+  if (!to.length || to.length > 10) fail("BAD_RECIPIENT");
   return to.map((address) => ({ emailAddress: { address } }));
 }
 
@@ -414,6 +478,7 @@ export async function sendHotmail(input: {
   replyId?: string;
   replyAll?: boolean;
   forwardId?: string;
+  existingId?: string;
   files?: OutFile[];
 }) {
   const text = input.text.replace(/\0/g, "").trim().slice(0, 20_000);
@@ -422,8 +487,20 @@ export async function sendHotmail(input: {
   if (files.length > OUT_FILES || total > OUT_BYTES) fail("TOO_BIG");
   const replyId = input.replyId && messageIdOk(input.replyId) ? input.replyId : "";
   const forwardId = input.forwardId && messageIdOk(input.forwardId) ? input.forwardId : "";
+  const existingId = input.existingId && messageIdOk(input.existingId) ? input.existingId : "";
   let draftId = "";
-  if (replyId || forwardId) {
+  if (existingId && !replyId && !forwardId) {
+    await graphJson(`/me/messages/${encodeURIComponent(existingId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        subject: input.subject.replace(/[\r\n\0]/g, "").trim().slice(0, 200) || "(sin asunto)",
+        body: { contentType: "Text", content: text || "Te envío los archivos adjuntos." },
+        toRecipients: recipients(input.to),
+      }),
+    });
+    draftId = existingId;
+  } else if (replyId || forwardId) {
     const pathName = forwardId ? "createForward" : input.replyAll ? "createReplyAll" : "createReply";
     const source = forwardId || replyId;
     const draft = await graphJson<{ id?: string }>(`/me/messages/${encodeURIComponent(source)}/${pathName}`, {

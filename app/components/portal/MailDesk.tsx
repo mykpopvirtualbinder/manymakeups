@@ -17,6 +17,7 @@ type MailSummary = {
   files: number;
   createdAt: string;
   messageId: string;
+  remote?: boolean;
 };
 
 type MailFile = { id: string; filename: string; contentType: string; size: number };
@@ -108,6 +109,20 @@ function formatWhen(iso: string) {
     return date.toLocaleDateString("es-ES", { day: "numeric", month: "short" });
   }
   return date.toLocaleDateString("es-ES", { day: "numeric", month: "short", year: "2-digit" });
+}
+
+function htmlToPlain(html: string) {
+  if (!html) return "";
+  const withBreaks = html
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, "")
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(?:p|div|tr|li|h[1-6])>/gi, "\n");
+  const text = new DOMParser().parseFromString(withBreaks, "text/html").body.textContent || "";
+  return text.replace(/\u00a0/g, " ").replace(/\n{3,}/g, "\n\n").trim().slice(0, 80_000);
+}
+
+function fileKey(file: File) {
+  return `${file.name}\0${file.size}\0${file.lastModified}`;
 }
 
 function formatSize(bytes: number) {
@@ -365,6 +380,7 @@ export function MailDesk() {
     replyId: string;
     replyAll: boolean;
     forwardFiles: MailFile[];
+    remoteFiles: MailFile[];
     savedFiles: Array<{ pathname: string; filename: string; contentType: string; size: number }>;
     baseline: { to: string; subject: string; text: string; files: string };
   } | null>(null);
@@ -382,6 +398,9 @@ export function MailDesk() {
   const sendingRef = useRef(false);
   const composeEpoch = useRef(0);
   const uploadedFiles = useRef(new Map<string, { pathname: string; filename: string; contentType: string; size: number }>());
+  const hotmailIds = useRef(new Map<string, string>());
+  const attachedKeys = useRef(new Map<string, Set<string>>());
+  const draftChain = useRef(Promise.resolve());
   composeRef.current = compose;
   filesRef.current = files;
   const openLink = useRef<() => void>(() => {});
@@ -586,6 +605,7 @@ export function MailDesk() {
       from,
       draft: Date.now(),
       savedFiles: [],
+      remoteFiles: [],
       baseline: { to: fields.to, subject: fields.subject, text: fields.text, files: "" },
       ...fields,
     };
@@ -632,9 +652,9 @@ export function MailDesk() {
   async function submitCompose() {
     if (!compose || sending) return;
     const chosen = files.slice(0, MAX_FILES);
-    const weight = chosen.reduce((sum, file) => sum + file.size, 0) + compose.savedFiles.reduce((sum, file) => sum + file.size, 0) + compose.forwardFiles.reduce((sum, file) => sum + file.size, 0);
+    const weight = chosen.reduce((sum, file) => sum + file.size, 0) + compose.savedFiles.reduce((sum, file) => sum + file.size, 0) + compose.forwardFiles.reduce((sum, file) => sum + file.size, 0) + compose.remoteFiles.reduce((sum, file) => sum + file.size, 0);
     const outside = compose.from === "binder" || compose.from === "hotmail";
-    if (files.length + compose.savedFiles.length + compose.forwardFiles.length > MAX_FILES || weight > MAX_BYTES) {
+    if (files.length + compose.savedFiles.length + compose.forwardFiles.length + compose.remoteFiles.length > MAX_FILES || weight > MAX_BYTES) {
       setError(compose.from === "hotmail" ? "Hotmail admite hasta 20 archivos y 20 MB." : compose.from === "binder" ? "My K-pop Binder admite hasta 20 archivos y 20 MB." : "Cada envío admite hasta 20 archivos y 20 MB.");
       return;
     }
@@ -643,7 +663,8 @@ export function MailDesk() {
     setError("");
     try {
       await saveDraftNow({ quiet: true });
-      const heavy = compose.savedFiles.length > 0 || weight > DIRECT_LIMIT || chosen.some((file) => file.size > DIRECT_LIMIT);
+      const hotmailDraftId = hotmailIds.current.get(compose.id) || "";
+      const heavy = !hotmailDraftId && (compose.savedFiles.length > 0 || weight > DIRECT_LIMIT || chosen.some((file) => file.size > DIRECT_LIMIT));
       setPhase(heavy && chosen.length ? "Subiendo archivos…" : "Enviando…");
       let res: Response;
       if (heavy) {
@@ -678,7 +699,8 @@ export function MailDesk() {
             replyId: compose.replyId,
             replyAll: compose.replyAll,
             draftId: compose.id,
-            files: sent,
+            hotmailDraftId,
+            files: hotmailDraftId ? [] : sent,
           }),
         });
       } else {
@@ -692,7 +714,8 @@ export function MailDesk() {
         form.set("forwardId", compose.forwardId);
         form.set("replyId", compose.replyId);
         form.set("replyAll", compose.replyAll ? "1" : "");
-        chosen.forEach((file) => form.append("files", file));
+        form.set("hotmailDraftId", hotmailDraftId);
+        if (!hotmailDraftId) chosen.forEach((file) => form.append("files", file));
         res = await fetch("/api/admin/mail", { method: "POST", body: form });
       }
       const json = (await res.json()) as { error?: string; warning?: string };
@@ -721,14 +744,21 @@ export function MailDesk() {
   }
 
   async function saveDraftNow(options?: { quiet?: boolean }) {
+    const job = draftChain.current.then(() => persistDraft(options));
+    draftChain.current = job.then(() => undefined, () => undefined);
+    return job;
+  }
+
+  async function persistDraft(options?: { quiet?: boolean }): Promise<"saved" | "empty" | "unchanged" | "failed" | "gone"> {
     const current = composeRef.current;
     const chosen = filesRef.current.slice(0, MAX_FILES);
     const epoch = composeEpoch.current;
-    if (!current) return;
+    if (!current) return "gone";
     const fileMark = current.savedFiles.map((file) => file.pathname).join("|");
     const changed = current.to !== current.baseline.to || current.subject !== current.baseline.subject || current.text !== current.baseline.text || fileMark !== current.baseline.files || chosen.length > 0;
-    if (!changed) return;
-    const keep = Boolean(current.to.trim() || current.subject.trim() || current.text.trim() || chosen.length || current.savedFiles.length);
+    if (!changed) return "unchanged";
+    const keep = Boolean(current.to.trim() || current.subject.trim() || current.text.trim() || chosen.length || current.savedFiles.length || current.remoteFiles.length);
+    if (current.from === "hotmail" && !current.replyId && !current.forwardId) return saveHotmailCompose(current, chosen, keep, options, epoch);
     if (!keep) {
       const res = await fetch("/api/admin/mail", {
         method: "POST",
@@ -737,7 +767,7 @@ export function MailDesk() {
       });
       const json = (await res.json()) as { count?: number };
       if (res.ok && typeof json.count === "number") setDraftCount(json.count);
-      return;
+      return "empty";
     }
     const attachments = [...current.savedFiles];
     for (const file of chosen) {
@@ -778,13 +808,105 @@ export function MailDesk() {
       }),
     });
     const json = (await res.json()) as { count?: number };
-    if (!res.ok) return;
+    if (!res.ok) return "failed";
     if (typeof json.count === "number") setDraftCount(json.count);
-    if (options?.quiet || composeEpoch.current !== epoch) return;
+    if (options?.quiet || composeEpoch.current !== epoch) return "saved";
     const mark = attachments.map((file) => file.pathname).join("|");
-    setCompose((item) => item && item.id === current.id ? { ...item, savedFiles: attachments, baseline: { to: current.to, subject: current.subject, text: current.text, files: mark } } : item);
+    const next = { ...current, savedFiles: attachments, baseline: { to: current.to, subject: current.subject, text: current.text, files: mark } };
+    composeRef.current = next;
+    setCompose((item) => item && item.id === current.id ? next : item);
     setFiles([]);
+    filesRef.current = [];
     uploadedFiles.current.clear();
+    return "saved";
+  }
+
+  async function saveHotmailCompose(
+    current: NonNullable<typeof compose>,
+    chosen: File[],
+    keep: boolean,
+    options: { quiet?: boolean } | undefined,
+    epoch: number,
+  ): Promise<"saved" | "empty" | "failed"> {
+    const remoteId = hotmailIds.current.get(current.id) || "";
+    if (!keep) {
+      if (remoteId) {
+        await fetch("/api/admin/mail", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ account: "hotmail", action: "delete", folder: "trash", ids: [remoteId] }),
+        });
+        hotmailIds.current.delete(current.id);
+      }
+      return "empty";
+    }
+    try {
+    const known = attachedKeys.current.get(current.id) || new Set<string>();
+    const uploaded: Array<{ pathname: string; filename: string; contentType: string }> = [];
+    for (const file of chosen) {
+      const key = fileKey(file);
+      if (known.has(key)) continue;
+      const { upload } = await import("@vercel/blob/client");
+      const name = file.name.replace(/[\\/]/g, "").slice(0, 100) || "archivo";
+      const blob = await upload(`mail/outbox/${crypto.randomUUID()}/${name}`, file, {
+        access: "private",
+        handleUploadUrl: "/api/admin/mail/upload",
+        contentType: file.type || "application/octet-stream",
+        multipart: file.size > 4_000_000,
+      });
+      uploaded.push({ pathname: blob.pathname, filename: file.name, contentType: file.type || blob.contentType || "application/octet-stream" });
+      known.add(key);
+    }
+    const res = await fetch("/api/admin/mail", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save-hotmail-draft",
+        hotmailDraftId: remoteId,
+        to: current.to,
+        subject: current.subject,
+        text: messageToPlain(current.text),
+        files: uploaded,
+      }),
+    });
+    const json = (await res.json()) as { id?: string; count?: number; error?: string; warning?: string };
+    if (!res.ok || !json.id) return "failed";
+    if (json.warning) setError(json.warning);
+    hotmailIds.current.set(current.id, json.id);
+    attachedKeys.current.set(current.id, known);
+    if (typeof json.count === "number") setDraftCount(json.count);
+    if (!options?.quiet && composeEpoch.current === epoch) {
+      const next = { ...current, baseline: { to: current.to, subject: current.subject, text: current.text, files: current.savedFiles.map((file) => file.pathname).join("|") } };
+      composeRef.current = next;
+      setCompose((item) => (item && item.id === current.id ? next : item));
+      setFiles([]);
+      filesRef.current = [];
+    }
+    return "saved";
+    } catch {
+      return "failed";
+    }
+  }
+
+  async function keepDraft() {
+    const current = composeRef.current;
+    if (!current || sendingRef.current) return;
+    const keep = Boolean(current.to.trim() || current.subject.trim() || current.text.trim() || filesRef.current.length || current.savedFiles.length || current.remoteFiles.length || hotmailIds.current.has(current.id));
+    if (!keep) {
+      setError("Escribe el destinatario, el asunto o el mensaje para guardarlo.");
+      return;
+    }
+    setError("");
+    setPhase("Guardando…");
+    const result = await saveDraftNow();
+    if (result === "failed") {
+      setPhase("");
+      setError("No se ha podido guardar el borrador.");
+      return;
+    }
+    setPhase("Guardado en borradores.");
+    window.setTimeout(() => setPhase((value) => (value === "Guardado en borradores." ? "" : value)), 2500);
+    if (placeRef.current.folder === "drafts") await load();
   }
 
   useEffect(() => {
@@ -796,6 +918,39 @@ export function MailDesk() {
   async function openDraft(id: string) {
     await saveDraftNow({ quiet: true });
     setError("");
+    const known = messages.find((item) => item.id === id);
+    if (known?.remote) {
+      const res = await fetch(`/api/admin/mail?account=hotmail&id=${encodeURIComponent(id)}`, { cache: "no-store" });
+      const json = (await res.json()) as { message?: MailMessage; error?: string };
+      if (!res.ok || !json.message) {
+        setError(json.error || "Ese borrador ya no está.");
+        return;
+      }
+      const message = json.message;
+      const text = message.text || htmlToPlain(message.html);
+      const subject = message.subject === "(sin asunto)" ? "" : message.subject;
+      hotmailIds.current.set(id, id);
+      uploadedFiles.current.clear();
+      setSelected(null);
+      setFiles([]);
+      setCompose({
+        id,
+        from: "hotmail",
+        to: message.to,
+        subject,
+        text,
+        draft: Date.now(),
+        inReplyTo: "",
+        forwardId: "",
+        replyId: "",
+        replyAll: false,
+        forwardFiles: [],
+        remoteFiles: message.attachments || [],
+        savedFiles: [],
+        baseline: { to: message.to, subject, text, files: "" },
+      });
+      return;
+    }
     const res = await fetch(`/api/admin/mail?draft=${encodeURIComponent(id)}`, { cache: "no-store" });
     const json = (await res.json()) as { draft?: { id: string; account: DeskKey; to: string; subject: string; text: string; inReplyTo: string; forwardId: string; replyId: string; replyAll: boolean; forwardFiles: MailFile[]; attachments: Array<{ pathname: string; filename: string; contentType: string; size: number }> }; error?: string };
     if (!res.ok || !json.draft) {
@@ -818,6 +973,7 @@ export function MailDesk() {
       replyId: row.replyId,
       replyAll: row.replyAll,
       forwardFiles: row.forwardFiles || [],
+      remoteFiles: [],
       savedFiles: row.attachments || [],
       baseline: { to: row.to, subject: row.subject, text: row.text, files: (row.attachments || []).map((file) => file.pathname).join("|") },
     });
@@ -825,20 +981,41 @@ export function MailDesk() {
 
   async function removeDrafts(ids: string[]) {
     if (!ids.length) return;
-    const res = await fetch("/api/admin/mail", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "delete-draft", ids }),
-    });
-    const json = (await res.json()) as { error?: string; count?: number };
-    if (!res.ok) {
-      setError(json.error || "No se ha podido borrar el borrador.");
-      return;
+    const remote = ids.filter((id) => messages.some((item) => item.id === id && item.remote));
+    const local = ids.filter((id) => !remote.includes(id));
+    if (remote.length) {
+      const res = await fetch("/api/admin/mail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ account: "hotmail", action: "delete", folder: "trash", ids: remote }),
+      });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setError(json.error || "No se ha podido borrar el borrador.");
+        return;
+      }
     }
-    if (typeof json.count === "number") setDraftCount(json.count);
+    if (local.length) {
+      const res = await fetch("/api/admin/mail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete-draft", ids: local }),
+      });
+      const json = (await res.json()) as { error?: string; count?: number };
+      if (!res.ok) {
+        setError(json.error || "No se ha podido borrar el borrador.");
+        return;
+      }
+      if (typeof json.count === "number") setDraftCount(json.count);
+    }
+    if (remote.length) {
+      const listed = await fetch("/api/admin/mail?drafts=1", { cache: "no-store" });
+      const body = (await listed.json()) as { count?: number };
+      if (listed.ok && typeof body.count === "number") setDraftCount(body.count);
+    }
     setMessages((prev) => prev.filter((item) => !ids.includes(item.id)));
     setPicked([]);
-    if (composeRef.current && ids.includes(composeRef.current.id)) {
+    if (composeRef.current && (ids.includes(composeRef.current.id) || remote.includes(hotmailIds.current.get(composeRef.current.id) || ""))) {
       setCompose(null);
       setFiles([]);
     }
@@ -1152,6 +1329,9 @@ export function MailDesk() {
                   <Icon name="link" />
                 </Tool>
                 <span className="ml-auto text-[0.68rem] text-ash">{phase}</span>
+                <button type="button" onClick={() => void keepDraft()} disabled={sending} className="rounded-full px-3 py-1 text-sm text-ink hover:bg-ink/5 disabled:opacity-30">
+                  Guardar
+                </button>
                 <button type="submit" aria-label="Enviar" title="Enviar" disabled={sending} className="grid size-8 place-items-center rounded-full text-ink hover:bg-ink/5 disabled:opacity-30">
                   <Icon name="send" />
                 </button>
@@ -1196,6 +1376,16 @@ export function MailDesk() {
                     event.target.value = "";
                   }}
                 />
+                {compose.remoteFiles.length ? (
+                  <ul className="mt-3 grid gap-1">
+                    {compose.remoteFiles.map((file) => (
+                      <li key={file.id} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0 truncate">{file.filename}</span>
+                        <span className="shrink-0 text-[0.68rem] text-ash">{formatSize(file.size)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {compose.savedFiles.length ? (
                   <ul className="mt-3 grid gap-1">
                     {compose.savedFiles.map((file) => (

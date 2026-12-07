@@ -14,7 +14,7 @@ import {
   unseenSnapshot,
 } from "@/lib/portal/mail-store";
 import { binderAct, binderMailError, binderUnseen, listBinder, readBinder, readBinderFile, sendBinderMessage } from "@/lib/portal/binder-mail";
-import { hotmailAct, hotmailMailError, hotmailUnseen, listHotmail, readHotmail, readHotmailFile, sendHotmail } from "@/lib/portal/microsoft-mail";
+import { hotmailAct, hotmailMailError, hotmailUnseen, listHotmail, listHotmailDrafts, readHotmail, readHotmailFile, saveHotmailDraft, sendHotmail } from "@/lib/portal/microsoft-mail";
 import { MAILBOXES, mailboxByKey, type MailFolder, type MailboxKey } from "@/lib/portal/mailboxes";
 import { mailPreviewEnabled, previewById, previewSummaries } from "@/lib/portal/mail-preview";
 import { deleteDrafts, listDrafts, readDraft, saveDraft } from "@/lib/portal/mail-drafts";
@@ -75,21 +75,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ counts, items });
   }
   if (url.searchParams.get("drafts") === "1") {
-    const drafts = await listDrafts();
-    return NextResponse.json({
-      count: drafts.length,
-      messages: drafts.map((row) => ({
-        id: row.id,
-        account: row.account,
-        from: "",
-        to: row.to,
-        subject: row.subject,
-        seen: true,
-        files: row.attachments.length + row.forwardFiles.length,
-        createdAt: row.updatedAt,
-        messageId: "",
-      })),
-    });
+    const folder = await draftFolder();
+    return NextResponse.json({ count: folder.count, messages: folder.messages });
   }
   const draftId = url.searchParams.get("draft") || "";
   if (draftId) {
@@ -237,6 +224,43 @@ type OutFile = { filename: string; contentType: string; content: Buffer };
 const OUT_FILES = 20;
 const OUT_BYTES = 20_000_000;
 
+async function draftFolder() {
+  const local = await listDrafts();
+  let hotmail: Awaited<ReturnType<typeof listHotmailDrafts>> = [];
+  try {
+    hotmail = await listHotmailDrafts();
+  } catch {
+    hotmail = [];
+  }
+  const messages = [
+    ...local.map((row) => ({
+      id: row.id,
+      account: row.account,
+      from: "",
+      to: row.to,
+      subject: row.subject,
+      seen: true,
+      files: row.attachments.length + row.forwardFiles.length,
+      createdAt: row.updatedAt,
+      messageId: "",
+      remote: false,
+    })),
+    ...hotmail.map((row) => ({
+      id: row.id,
+      account: "hotmail" as const,
+      from: "",
+      to: row.to,
+      subject: row.subject,
+      seen: true,
+      files: row.files,
+      createdAt: row.createdAt,
+      messageId: "",
+      remote: true,
+    })),
+  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  return { count: messages.length, messages };
+}
+
 function limitError(account: "hotmail" | "binder" | "studio") {
   const error = account === "hotmail"
     ? "Hotmail admite hasta 20 archivos y 20 MB."
@@ -308,6 +332,7 @@ export async function POST(req: Request) {
           replyId: String(form.get("replyId") || ""),
           replyAll: String(form.get("replyAll") || "") === "1",
           forwardId: String(form.get("forwardId") || ""),
+          existingId: String(form.get("hotmailDraftId") || ""),
           files: packed.files,
         });
         await forgetDraft(String(form.get("draftId") || ""));
@@ -345,6 +370,7 @@ export async function POST(req: Request) {
       replyId?: string;
       replyAll?: boolean;
       draftId?: string;
+      hotmailDraftId?: string;
       files?: SendFile[];
       draft?: {
         id?: string;
@@ -363,8 +389,8 @@ export async function POST(req: Request) {
     if (body.action === "save-draft") {
       try {
         const draft = await saveDraft(body.draft || {});
-        const drafts = await listDrafts();
-        return NextResponse.json({ draft, count: drafts.length });
+        const folder = await draftFolder();
+        return NextResponse.json({ draft, count: folder.count });
       } catch (err) {
         if (err instanceof Error && err.message === "TOO_BIG") return limitError("studio");
         return NextResponse.json({ error: "No se ha podido guardar el borrador." }, { status: 400 });
@@ -372,8 +398,30 @@ export async function POST(req: Request) {
     }
     if (body.action === "delete-draft") {
       await deleteDrafts(Array.isArray(body.ids) ? body.ids : []);
-      const drafts = await listDrafts();
-      return NextResponse.json({ ok: true, count: drafts.length });
+      const folder = await draftFolder();
+      return NextResponse.json({ ok: true, count: folder.count });
+    }
+    if (body.action === "save-hotmail-draft") {
+      const listed = Array.isArray(body.files) ? body.files : [];
+      const pathnames = listed.map((file) => String(file.pathname || ""));
+      try {
+        const packed = await filesFromList(listed);
+        if (packed.files.length > OUT_FILES || packed.total > OUT_BYTES) return limitError("hotmail");
+        const saved = await saveHotmailDraft({
+          id: String(body.hotmailDraftId || ""),
+          to: String(body.to || ""),
+          subject: String(body.subject || ""),
+          text: String(body.text || ""),
+          files: packed.files,
+        });
+        const folder = await draftFolder();
+        return NextResponse.json({ id: saved.id, warning: saved.warning, count: folder.count });
+      } catch (err) {
+        const pub = hotmailMailError(err);
+        return NextResponse.json({ error: pub.error, connect: pub.connect }, { status: pub.status });
+      } finally {
+        await Promise.all(pathnames.map((pathname) => dropOutbox(pathname)));
+      }
     }
     if (body.account === "hotmail") {
       const folder = parseFolder(body.folder) || "inbox";
@@ -395,6 +443,7 @@ export async function POST(req: Request) {
             replyId: String(body.replyId || ""),
             replyAll: Boolean(body.replyAll),
             forwardId: String(body.forwardId || ""),
+            existingId: String(body.hotmailDraftId || ""),
             files: packed.files,
           });
           await forgetDraft(String(body.draftId || ""));
