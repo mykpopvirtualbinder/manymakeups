@@ -44,13 +44,15 @@ const FOLDERS: Array<{ id: MailFolder; label: string }> = [
 type View =
   | { id: "global-inbox" }
   | { id: "all-inbox"; account: DeskKey }
+  | { id: "all-drafts" }
   | { id: "all-sent" }
   | { id: "all-junk" }
   | { id: "all-trash" }
   | { id: "box"; account: DeskKey; folder: MailFolder };
 
-function describe(next: View): { account: DeskKey | "all"; folder: MailFolder } {
+function describe(next: View): { account: DeskKey | "all"; folder: MailFolder | "drafts" } {
   if (next.id === "global-inbox") return { account: "all", folder: "inbox" };
+  if (next.id === "all-drafts") return { account: "all", folder: "drafts" };
   if (next.id === "all-sent") return { account: "all", folder: "sent" };
   if (next.id === "all-junk") return { account: "all", folder: "junk" };
   if (next.id === "all-trash") return { account: "all", folder: "trash" };
@@ -60,6 +62,7 @@ function describe(next: View): { account: DeskKey | "all"; folder: MailFolder } 
 
 function viewMark(next: View) {
   if (next.id === "global-inbox") return "global-inbox";
+  if (next.id === "all-drafts") return "all-drafts";
   if (next.id === "all-sent") return "all-sent";
   if (next.id === "all-junk") return "all-junk";
   if (next.id === "all-trash") return "all-trash";
@@ -73,6 +76,7 @@ function accountLabel(key: string) {
 
 function trayTitle(next: View) {
   if (next.id === "global-inbox") return "Entrada";
+  if (next.id === "all-drafts") return "Borradores";
   if (next.id === "all-sent") return "Enviados";
   if (next.id === "all-junk") return "No deseados";
   if (next.id === "all-trash") return "Papelera";
@@ -125,6 +129,9 @@ function Icon({ name }: { name: string }) {
   const common = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, "aria-hidden": true };
   if (name === "compose") {
     return <svg {...common}><path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" /></svg>;
+  }
+  if (name === "draft") {
+    return <svg {...common}><path d="M6 3h8l4 4v14H6z" /><path d="M14 3v5h5" /><path d="M9 13h6" /><path d="M9 17h4" /></svg>;
   }
   if (name === "select") {
     return <svg {...common}><rect x="4" y="4" width="16" height="16" rx="2" /><path d="m8 12.5 2.5 2.5L16 9" /></svg>;
@@ -346,7 +353,22 @@ export function MailDesk() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [connect, setConnect] = useState("");
-  const [compose, setCompose] = useState<{ from: DeskKey; to: string; subject: string; text: string; draft: number; inReplyTo: string; forwardId: string; replyId: string; replyAll: boolean; forwardFiles: MailFile[] } | null>(null);
+  const [compose, setCompose] = useState<{
+    id: string;
+    from: DeskKey;
+    to: string;
+    subject: string;
+    text: string;
+    draft: number;
+    inReplyTo: string;
+    forwardId: string;
+    replyId: string;
+    replyAll: boolean;
+    forwardFiles: MailFile[];
+    savedFiles: Array<{ pathname: string; filename: string; contentType: string; size: number }>;
+    baseline: { to: string; subject: string; text: string; files: string };
+  } | null>(null);
+  const [draftCount, setDraftCount] = useState(0);
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [phase, setPhase] = useState("");
@@ -355,6 +377,13 @@ export function MailDesk() {
   const [traysOpen, setTraysOpen] = useState(false);
   const [readFilter, setReadFilter] = useState<"all" | "unread" | "read">("all");
   const fileRef = useRef<HTMLInputElement>(null);
+  const composeRef = useRef(compose);
+  const filesRef = useRef(files);
+  const sendingRef = useRef(false);
+  const composeEpoch = useRef(0);
+  const uploadedFiles = useRef(new Map<string, { pathname: string; filename: string; contentType: string; size: number }>());
+  composeRef.current = compose;
+  filesRef.current = files;
   const openLink = useRef<() => void>(() => {});
   const searchRef = useRef<HTMLInputElement>(null);
   const place = describe(view);
@@ -372,13 +401,14 @@ export function MailDesk() {
     setError("");
     setConnect("");
     try {
-      const params = new URLSearchParams({ account: next.account, folder: next.folder });
+      const params = next.folder === "drafts" ? new URLSearchParams({ drafts: "1" }) : new URLSearchParams({ account: next.account, folder: next.folder });
       const res = await fetch(`/api/admin/mail?${params}`, { cache: "no-store" });
-      const json = (await res.json()) as { messages?: MailSummary[]; error?: string; connect?: string };
+      const json = (await res.json()) as { messages?: MailSummary[]; count?: number; error?: string; connect?: string };
       if (!res.ok) {
         setConnect(json.connect || "");
         throw new Error(json.error || "No se ha podido abrir la bandeja.");
       }
+      if (typeof json.count === "number") setDraftCount(json.count);
       setMessages(json.messages || []);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se ha podido abrir la bandeja.");
@@ -391,15 +421,16 @@ export function MailDesk() {
     let dead = false;
     void (async () => {
       try {
-        const params = new URLSearchParams({ account: place.account, folder: place.folder });
+        const params = place.folder === "drafts" ? new URLSearchParams({ drafts: "1" }) : new URLSearchParams({ account: place.account, folder: place.folder });
         const res = await fetch(`/api/admin/mail?${params}`, { cache: "no-store" });
-        const json = (await res.json()) as { messages?: MailSummary[]; error?: string; connect?: string };
+        const json = (await res.json()) as { messages?: MailSummary[]; count?: number; error?: string; connect?: string };
         if (dead) return;
         if (!res.ok) {
           setConnect(json.connect || "");
           throw new Error(json.error || "No se ha podido abrir la bandeja.");
         }
         setConnect("");
+        if (typeof json.count === "number") setDraftCount(json.count);
         setMessages(json.messages || []);
         setError("");
       } catch (err) {
@@ -433,6 +464,9 @@ export function MailDesk() {
         }
         seen.ids = ids;
         window.dispatchEvent(new CustomEvent("mm-unseen", { detail: json }));
+        const drafts = await fetch("/api/admin/mail?drafts=1", { cache: "no-store" });
+        const listed = (await drafts.json()) as { count?: number };
+        if (!dead && drafts.ok && typeof listed.count === "number") setDraftCount(listed.count);
       } catch {
         /* the next pass retries */
       }
@@ -452,16 +486,21 @@ export function MailDesk() {
 
   function openView(next: View) {
     if (viewMark(next) === viewMark(view)) return;
-    if (`${place.account}:${place.folder}` !== `${describe(next).account}:${describe(next).folder}`) setLoading(true);
-    setView(next);
-    setSelected(null);
-    setPicked([]);
-    setCompose(null);
-    setSelecting(false);
-    setQuery("");
-    setSearchOpen(false);
-    setReadFilter("all");
-    setNotice("");
+    void (async () => {
+      await saveDraftNow({ quiet: true });
+      composeEpoch.current += 1;
+      if (`${place.account}:${place.folder}` !== `${describe(next).account}:${describe(next).folder}`) setLoading(true);
+      setView(next);
+      setSelected(null);
+      setPicked([]);
+      setCompose(null);
+      setFiles([]);
+      setSelecting(false);
+      setQuery("");
+      setSearchOpen(false);
+      setReadFilter("all");
+      setNotice("");
+    })();
   }
 
   async function openMessage(id: string) {
@@ -540,27 +579,34 @@ export function MailDesk() {
     return "info" as DeskKey;
   }
 
+  function freshCompose(from: DeskKey, fields: { to: string; subject: string; text: string; inReplyTo: string; forwardId: string; replyId: string; replyAll: boolean; forwardFiles: MailFile[] }) {
+    uploadedFiles.current.clear();
+    return {
+      id: crypto.randomUUID(),
+      from,
+      draft: Date.now(),
+      savedFiles: [],
+      baseline: { to: fields.to, subject: fields.subject, text: fields.text, files: "" },
+      ...fields,
+    };
+  }
+
   function startCompose(kind: "new" | "reply" | "reply-all" | "forward") {
+    composeEpoch.current += 1;
+    void saveDraftNow({ quiet: true });
     const from = sendingAccount();
     const box = ACCOUNTS.find((item) => item.key === from) ?? MAILBOXES[0];
     if (kind === "new" || !selected) {
       setSelected(null);
-      setCompose({ from, to: "", subject: "", text: "", draft: Date.now(), inReplyTo: "", forwardId: "", replyId: "", replyAll: false, forwardFiles: [] });
+      setFiles([]);
+      setCompose(freshCompose(from, { to: "", subject: "", text: "", inReplyTo: "", forwardId: "", replyId: "", replyAll: false, forwardFiles: [] }));
       return;
     }
     if (kind === "forward") {
-      setCompose({
-        from: selected.account,
-        to: "",
-        subject: selected.subject.startsWith("Fwd:") ? selected.subject : `Fwd: ${selected.subject}`,
-        text: quoteForward(selected),
-        draft: Date.now(),
-        inReplyTo: "",
-        forwardId: selected.id,
-        replyId: "",
-        replyAll: false,
-        forwardFiles: selected.attachments,
-      });
+      const subject = selected.subject.startsWith("Fwd:") ? selected.subject : `Fwd: ${selected.subject}`;
+      const text = quoteForward(selected);
+      setFiles([]);
+      setCompose(freshCompose(selected.account, { to: "", subject, text, inReplyTo: "", forwardId: selected.id, replyId: "", replyAll: false, forwardFiles: selected.attachments }));
       return;
     }
     const own = box.address.toLowerCase();
@@ -568,38 +614,45 @@ export function MailDesk() {
       ? selected.to
       : addresses(selected.from)[0] || selected.from;
     const everyone = [...new Set([...addresses(selected.from), ...addresses(selected.to)].map((item) => item.toLowerCase()))].filter((item) => item !== own);
-    setCompose({
-      from: selected.account,
-      to: kind === "reply-all" && everyone.length ? everyone.join(", ") : replyTo,
-      subject: selected.subject.startsWith("Re:") ? selected.subject : `Re: ${selected.subject}`,
+    const to = kind === "reply-all" && everyone.length ? everyone.join(", ") : replyTo;
+    const subject = selected.subject.startsWith("Re:") ? selected.subject : `Re: ${selected.subject}`;
+    setFiles([]);
+    setCompose(freshCompose(selected.account, {
+      to,
+      subject,
       text: "",
-      draft: Date.now(),
       inReplyTo: selected.messageId,
       forwardId: "",
       replyId: selected.account === "hotmail" ? selected.id : "",
       replyAll: kind === "reply-all",
       forwardFiles: [],
-    });
+    }));
   }
 
   async function submitCompose() {
     if (!compose || sending) return;
     const chosen = files.slice(0, MAX_FILES);
-    const weight = chosen.reduce((sum, file) => sum + file.size, 0) + compose.forwardFiles.reduce((sum, file) => sum + file.size, 0);
+    const weight = chosen.reduce((sum, file) => sum + file.size, 0) + compose.savedFiles.reduce((sum, file) => sum + file.size, 0) + compose.forwardFiles.reduce((sum, file) => sum + file.size, 0);
     const outside = compose.from === "binder" || compose.from === "hotmail";
-    if (files.length + compose.forwardFiles.length > MAX_FILES || weight > MAX_BYTES) {
+    if (files.length + compose.savedFiles.length + compose.forwardFiles.length > MAX_FILES || weight > MAX_BYTES) {
       setError(compose.from === "hotmail" ? "Hotmail admite hasta 20 archivos y 20 MB." : compose.from === "binder" ? "My K-pop Binder admite hasta 20 archivos y 20 MB." : "Cada envío admite hasta 20 archivos y 20 MB.");
       return;
     }
+    sendingRef.current = true;
     setSending(true);
     setError("");
     try {
-      const heavy = weight > DIRECT_LIMIT || chosen.some((file) => file.size > DIRECT_LIMIT);
+      await saveDraftNow({ quiet: true });
+      const heavy = compose.savedFiles.length > 0 || weight > DIRECT_LIMIT || chosen.some((file) => file.size > DIRECT_LIMIT);
       setPhase(heavy && chosen.length ? "Subiendo archivos…" : "Enviando…");
       let res: Response;
       if (heavy) {
         const { upload } = await import("@vercel/blob/client");
-        const sent: Array<{ pathname: string; filename: string; contentType: string }> = [];
+        const sent: Array<{ pathname: string; filename: string; contentType: string }> = compose.savedFiles.map((file) => ({
+          pathname: file.pathname,
+          filename: file.filename,
+          contentType: file.contentType,
+        }));
         for (const file of chosen) {
           const name = file.name.replace(/[\\/]/g, "").slice(0, 100) || "archivo";
           const blob = await upload(`mail/outbox/${crypto.randomUUID()}/${name}`, file, {
@@ -624,12 +677,14 @@ export function MailDesk() {
             forwardId: compose.forwardId,
             replyId: compose.replyId,
             replyAll: compose.replyAll,
+            draftId: compose.id,
             files: sent,
           }),
         });
       } else {
         const form = new FormData();
         form.set("account", compose.from);
+        form.set("draftId", compose.id);
         form.set("to", compose.to);
         form.set("subject", compose.subject);
         form.set("text", outside ? messageToPlain(compose.text) : compose.text);
@@ -643,6 +698,8 @@ export function MailDesk() {
       const json = (await res.json()) as { error?: string; warning?: string };
       if (!res.ok) throw new Error(json.error || "No se ha podido enviar.");
       setNotice(json.warning || "");
+      composeEpoch.current += 1;
+      setDraftCount((count) => Math.max(0, count - 1));
       setCompose(null);
       setFiles([]);
       setSelected(null);
@@ -657,8 +714,133 @@ export function MailDesk() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se ha podido enviar.");
     } finally {
+      sendingRef.current = false;
       setSending(false);
       setPhase("");
+    }
+  }
+
+  async function saveDraftNow(options?: { quiet?: boolean }) {
+    const current = composeRef.current;
+    const chosen = filesRef.current.slice(0, MAX_FILES);
+    const epoch = composeEpoch.current;
+    if (!current) return;
+    const fileMark = current.savedFiles.map((file) => file.pathname).join("|");
+    const changed = current.to !== current.baseline.to || current.subject !== current.baseline.subject || current.text !== current.baseline.text || fileMark !== current.baseline.files || chosen.length > 0;
+    if (!changed) return;
+    const keep = Boolean(current.to.trim() || current.subject.trim() || current.text.trim() || chosen.length || current.savedFiles.length);
+    if (!keep) {
+      const res = await fetch("/api/admin/mail", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "delete-draft", ids: [current.id] }),
+      });
+      const json = (await res.json()) as { count?: number };
+      if (res.ok && typeof json.count === "number") setDraftCount(json.count);
+      return;
+    }
+    const attachments = [...current.savedFiles];
+    for (const file of chosen) {
+      const key = `${file.name}\0${file.size}\0${file.lastModified}`;
+      let stored = uploadedFiles.current.get(key);
+      if (!stored) {
+        const { upload } = await import("@vercel/blob/client");
+        const name = file.name.replace(/[\\/]/g, "").slice(0, 100) || "archivo";
+        const blob = await upload(`mail/drafts/files/${current.id}/${crypto.randomUUID()}/${name}`, file, {
+          access: "private",
+          handleUploadUrl: "/api/admin/mail/upload",
+          contentType: file.type || "application/octet-stream",
+          multipart: file.size > 4_000_000,
+        });
+        stored = { pathname: blob.pathname, filename: file.name, contentType: file.type || blob.contentType || "application/octet-stream", size: file.size };
+        uploadedFiles.current.set(key, stored);
+      }
+      attachments.push(stored);
+    }
+    const res = await fetch("/api/admin/mail", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "save-draft",
+        draft: {
+          id: current.id,
+          account: current.from,
+          to: current.to,
+          subject: current.subject,
+          text: current.text,
+          inReplyTo: current.inReplyTo,
+          forwardId: current.forwardId,
+          replyId: current.replyId,
+          replyAll: current.replyAll,
+          forwardFiles: current.forwardFiles,
+          attachments,
+        },
+      }),
+    });
+    const json = (await res.json()) as { count?: number };
+    if (!res.ok) return;
+    if (typeof json.count === "number") setDraftCount(json.count);
+    if (options?.quiet || composeEpoch.current !== epoch) return;
+    const mark = attachments.map((file) => file.pathname).join("|");
+    setCompose((item) => item && item.id === current.id ? { ...item, savedFiles: attachments, baseline: { to: current.to, subject: current.subject, text: current.text, files: mark } } : item);
+    setFiles([]);
+    uploadedFiles.current.clear();
+  }
+
+  useEffect(() => {
+    if (!compose || sending) return;
+    const timer = window.setTimeout(() => { void saveDraftNow(); }, 800);
+    return () => window.clearTimeout(timer);
+  }, [compose, files, sending]);
+
+  async function openDraft(id: string) {
+    await saveDraftNow({ quiet: true });
+    setError("");
+    const res = await fetch(`/api/admin/mail?draft=${encodeURIComponent(id)}`, { cache: "no-store" });
+    const json = (await res.json()) as { draft?: { id: string; account: DeskKey; to: string; subject: string; text: string; inReplyTo: string; forwardId: string; replyId: string; replyAll: boolean; forwardFiles: MailFile[]; attachments: Array<{ pathname: string; filename: string; contentType: string; size: number }> }; error?: string };
+    if (!res.ok || !json.draft) {
+      setError(json.error || "Ese borrador ya no está.");
+      return;
+    }
+    const row = json.draft;
+    uploadedFiles.current.clear();
+    setSelected(null);
+    setFiles([]);
+    setCompose({
+      id: row.id,
+      from: row.account,
+      to: row.to,
+      subject: row.subject,
+      text: row.text,
+      draft: Date.now(),
+      inReplyTo: row.inReplyTo,
+      forwardId: row.forwardId,
+      replyId: row.replyId,
+      replyAll: row.replyAll,
+      forwardFiles: row.forwardFiles || [],
+      savedFiles: row.attachments || [],
+      baseline: { to: row.to, subject: row.subject, text: row.text, files: (row.attachments || []).map((file) => file.pathname).join("|") },
+    });
+  }
+
+  async function removeDrafts(ids: string[]) {
+    if (!ids.length) return;
+    const res = await fetch("/api/admin/mail", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "delete-draft", ids }),
+    });
+    const json = (await res.json()) as { error?: string; count?: number };
+    if (!res.ok) {
+      setError(json.error || "No se ha podido borrar el borrador.");
+      return;
+    }
+    if (typeof json.count === "number") setDraftCount(json.count);
+    setMessages((prev) => prev.filter((item) => !ids.includes(item.id)));
+    setPicked([]);
+    if (composeRef.current && ids.includes(composeRef.current.id)) {
+      setCompose(null);
+      setFiles([]);
     }
   }
 
@@ -726,6 +908,15 @@ export function MailDesk() {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={() => openView({ id: "all-drafts" })}
+                className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-drafts" ? "bg-ink/10" : "hover:bg-ink/5"}`}
+              >
+                <span className="text-ash"><Icon name="draft" /></span>
+                <span className={`min-w-0 flex-1 truncate ${draftCount ? "font-semibold" : ""}`}>Borradores</span>
+                {draftCount ? <span className="font-bold tabular-nums">{draftCount}</span> : null}
+              </button>
               <button
                 type="button"
                 onClick={() => openView({ id: "all-sent" })}
@@ -819,6 +1010,7 @@ export function MailDesk() {
                   );
                 })}
                 <p className="mt-1 px-3 py-1 text-[0.68rem] uppercase tracking-[0.14em] text-ash">Todas</p>
+                <TrayChoice label={`Borradores${draftCount ? ` (${draftCount})` : ""}`} active={view.id === "all-drafts"} onClick={() => pickTray({ id: "all-drafts" })} />
                 <TrayChoice label="Enviados" active={view.id === "all-sent"} onClick={() => pickTray({ id: "all-sent" })} />
                 <TrayChoice label="No deseados" active={view.id === "all-junk"} onClick={() => pickTray({ id: "all-junk" })} />
                 <TrayChoice label="Papelera" active={view.id === "all-trash"} onClick={() => pickTray({ id: "all-trash" })} />
@@ -858,28 +1050,36 @@ export function MailDesk() {
                 onChange={() => setPicked(allPicked ? [] : shown.map((item) => item.id))}
               />
             ) : null}
-            <Tool label={place.folder === "archive" ? "Mover a entrada" : "Archivar"} disabled={!picked.length} onClick={() => void post("move", picked, { destination: place.folder === "archive" ? "inbox" : "archive" })}>
-              <Icon name={place.folder === "archive" ? "inbox" : "archive"} />
-            </Tool>
-            <Tool label={place.folder === "junk" ? "Mover a entrada" : "No deseados"} disabled={!picked.length} onClick={() => void post("move", picked, { destination: place.folder === "junk" ? "inbox" : "junk" })}>
-              <Icon name={place.folder === "junk" ? "inbox" : "junk"} />
-            </Tool>
-            <Tool label={place.folder === "trash" ? "Borrar" : "Papelera"} disabled={!picked.length} onClick={() => void post("delete", picked)}>
+            {place.folder === "drafts" ? null : (
+              <Tool label={place.folder === "archive" ? "Mover a entrada" : "Archivar"} disabled={!picked.length} onClick={() => void post("move", picked, { destination: place.folder === "archive" ? "inbox" : "archive" })}>
+                <Icon name={place.folder === "archive" ? "inbox" : "archive"} />
+              </Tool>
+            )}
+            {place.folder === "drafts" ? null : (
+              <Tool label={place.folder === "junk" ? "Mover a entrada" : "No deseados"} disabled={!picked.length} onClick={() => void post("move", picked, { destination: place.folder === "junk" ? "inbox" : "junk" })}>
+                <Icon name={place.folder === "junk" ? "inbox" : "junk"} />
+              </Tool>
+            )}
+            <Tool label={place.folder === "drafts" ? "Borrar" : place.folder === "trash" ? "Borrar" : "Papelera"} disabled={!picked.length} onClick={() => { if (place.folder === "drafts") void removeDrafts(picked); else void post("delete", picked); }}>
               <Icon name="trash" />
             </Tool>
-            <Tool
-              label={markAsRead ? "Marcar como leído" : "Marcar como no leído"}
-              disabled={!picked.length}
-              onClick={() => void post("seen", picked, { seen: markAsRead })}
-            >
-              <Icon name={markAsRead ? "read" : "unread"} />
-            </Tool>
+            {place.folder === "drafts" ? null : (
+              <Tool
+                label={markAsRead ? "Marcar como leído" : "Marcar como no leído"}
+                disabled={!picked.length}
+                onClick={() => void post("seen", picked, { seen: markAsRead })}
+              >
+                <Icon name={markAsRead ? "read" : "unread"} />
+              </Tool>
+            )}
             <Tool label="Buscar" active={searchOpen} onClick={() => setSearchOpen((value) => !value)}>
               <Icon name="search" />
             </Tool>
-            <Tool label="Filtro" active={readFilter !== "all"} onClick={() => setReadFilter((value) => (value === "all" ? "unread" : value === "unread" ? "read" : "all"))}>
-              <Icon name="filter" />
-            </Tool>
+            {place.folder === "drafts" ? null : (
+              <Tool label="Filtro" active={readFilter !== "all"} onClick={() => setReadFilter((value) => (value === "all" ? "unread" : value === "unread" ? "read" : "all"))}>
+                <Icon name="filter" />
+              </Tool>
+            )}
           </div>
           {searchOpen ? (
             <div className="border-b border-ink/10 px-3 py-2">
@@ -892,7 +1092,7 @@ export function MailDesk() {
           {connect ? <a href={connect} className="mx-4 mb-2 inline-block rounded-full bg-ink px-4 py-2 text-sm text-porcelain">Conectar Hotmail</a> : null}
           <div className="min-h-0 flex-1 overflow-y-auto">
             {loading && !messages.length ? <p className="px-4 py-6 text-sm text-ash">Abriendo…</p> : null}
-            {!loading && !messages.length && !connect ? <p className="px-4 py-6 text-sm text-ash">Esta bandeja está vacía.</p> : null}
+            {!loading && !messages.length && !connect ? <p className="px-4 py-6 text-sm text-ash">{place.folder === "drafts" ? "No hay borradores." : "Esta bandeja está vacía."}</p> : null}
             {!loading && messages.length > 0 && !shown.length ? <p className="px-4 py-6 text-sm text-ash">Ningún mensaje coincide.</p> : null}
             <ul>
               {shown.map((item) => {
@@ -911,10 +1111,10 @@ export function MailDesk() {
                       ) : (
                         <span className={`mt-2 size-2 shrink-0 rounded-full ${item.seen ? "bg-transparent" : "bg-ink"}`} />
                       )}
-                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => void openMessage(item.id)}>
+                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => { if (place.folder === "drafts") void openDraft(item.id); else void openMessage(item.id); }}>
                         <span className="flex items-baseline justify-between gap-3">
                           <span className={`truncate text-sm ${item.seen ? "text-ash" : "font-semibold text-ink"}`}>
-                            {place.folder === "sent" ? displayName(item.to) : displayName(item.from)}
+                            {place.folder === "drafts" ? (item.to.trim() ? displayName(item.to) : "(sin destinatario)") : place.folder === "sent" ? displayName(item.to) : displayName(item.from)}
                           </span>
                           <span className="shrink-0 text-[0.68rem] text-ash">{formatWhen(item.createdAt)}</span>
                         </span>
@@ -942,7 +1142,7 @@ export function MailDesk() {
               }}
             >
               <div className="flex items-center gap-1 border-b border-ink/10 px-2 py-2">
-                <Tool label="Cerrar" onClick={() => { setCompose(null); setFiles([]); }}>
+                <Tool label="Cerrar" onClick={() => { composeEpoch.current += 1; void saveDraftNow({ quiet: true }); setCompose(null); setFiles([]); }}>
                   <Icon name="close" />
                 </Tool>
                 <Tool label="Adjuntar" onClick={() => fileRef.current?.click()}>
@@ -996,6 +1196,19 @@ export function MailDesk() {
                     event.target.value = "";
                   }}
                 />
+                {compose.savedFiles.length ? (
+                  <ul className="mt-3 grid gap-1">
+                    {compose.savedFiles.map((file) => (
+                      <li key={file.pathname} className="flex items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0 truncate">{file.filename}</span>
+                        <span className="shrink-0 text-[0.68rem] text-ash">{formatSize(file.size)}</span>
+                        <button type="button" aria-label="Quitar adjunto" className="text-ash" onClick={() => setCompose((item) => item ? { ...item, savedFiles: item.savedFiles.filter((saved) => saved.pathname !== file.pathname) } : item)}>
+                          <Icon name="close" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
                 {compose.forwardFiles.length ? (
                   <ul className="mt-3 grid gap-1">
                     {compose.forwardFiles.map((file) => (

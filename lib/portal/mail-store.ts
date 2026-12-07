@@ -362,7 +362,8 @@ export async function moveMessages(account: MailboxKey, folder: MailFolder, ids:
 }
 
 export async function readOutbox(pathname: string) {
-  if (!pathname.startsWith("mail/outbox/") || pathname.includes("..") || pathname.length > 300) throw new Error("BAD_FILE");
+  const allowed = pathname.startsWith("mail/outbox/") || pathname.startsWith("mail/drafts/files/");
+  if (!allowed || pathname.includes("..") || pathname.length > 300) throw new Error("BAD_FILE");
   const bytes = await readBytes(pathname);
   if (!bytes) throw new Error("BAD_FILE");
   return bytes;

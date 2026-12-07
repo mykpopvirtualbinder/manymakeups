@@ -14,7 +14,8 @@ export async function POST(request: Request) {
       onBeforeGenerateToken: async (pathname) => {
         const admin = await requireAdmin();
         if (!admin) throw new Error("UNAUTHORIZED");
-        if (!pathname.startsWith("mail/outbox/") || pathname.includes("..") || pathname.length > 300) {
+        const allowed = pathname.startsWith("mail/outbox/") || pathname.startsWith("mail/drafts/files/");
+        if (!allowed || pathname.includes("..") || pathname.length > 300) {
           throw new Error("BAD_FILE");
         }
         return {
