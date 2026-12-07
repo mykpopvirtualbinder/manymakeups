@@ -595,8 +595,16 @@ export function MailDesk() {
     await load();
   }
 
+  function quotedBody(message: MailMessage) {
+    return message.text.trim() || htmlToPlain(message.html);
+  }
+
   function quoteForward(message: MailMessage) {
-    return `\n\n---------- Mensaje reenviado ----------\nDe: ${message.from}\nPara: ${message.to}\nAsunto: ${message.subject}\n\n${message.text}`;
+    return `\n\n---------- Mensaje reenviado ----------\nDe: ${message.from}\nPara: ${message.to}\nAsunto: ${message.subject}\n\n${quotedBody(message)}`;
+  }
+
+  function quoteReply(message: MailMessage) {
+    return `\n\n---------- Mensaje original ----------\nDe: ${message.from}\nPara: ${message.to}\nAsunto: ${message.subject}\n\n${quotedBody(message)}`;
   }
 
   function sendingAccount() {
@@ -647,7 +655,7 @@ export function MailDesk() {
     setCompose(freshCompose(selected.account, {
       to,
       subject,
-      text: "",
+      text: quoteReply(selected),
       inReplyTo: selected.messageId,
       forwardId: "",
       replyId: selected.account === "hotmail" ? selected.id : "",

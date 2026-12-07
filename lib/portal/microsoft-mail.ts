@@ -506,10 +506,17 @@ export async function sendHotmail(input: {
     const draft = await graphJson<{ id?: string }>(`/me/messages/${encodeURIComponent(source)}/${pathName}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ comment: text }),
+      body: JSON.stringify({ comment: "" }),
     });
     if (!draft.id) fail("FAILED");
     draftId = draft.id;
+    if (text) {
+      await graphJson(`/me/messages/${encodeURIComponent(draftId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body: { contentType: "Text", content: text } }),
+      });
+    }
     if (forwardId) {
       await graphJson(`/me/messages/${encodeURIComponent(draftId)}`, {
         method: "PATCH",
