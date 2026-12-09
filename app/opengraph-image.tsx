@@ -7,7 +7,7 @@ export const alt =
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
-const logoData = await readFile(join(process.cwd(), "public/brand/logo-mark.png"));
+const logoData = await readFile(join(process.cwd(), "public/brand/logo-beige.png"));
 const logoSrc = `data:image/png;base64,${logoData.toString("base64")}`;
 
 export default function Image() {
@@ -20,7 +20,7 @@ export default function Image() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#0a0a0a",
+          background: "#f4f1ea",
         }}
       >
         <img src={logoSrc} alt="" width={520} height={520} />

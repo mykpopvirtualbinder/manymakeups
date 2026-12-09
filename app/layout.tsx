@@ -70,10 +70,10 @@ export async function generateMetadata(): Promise<Metadata> {
     },
     icons: {
       icon: [
-        { url: "/favicon.ico?v=5", sizes: "48x48" },
-        { url: "/icon.png?v=5", type: "image/png", sizes: "512x512" },
+        { url: "/favicon.ico?v=6", sizes: "48x48" },
+        { url: "/icon.png?v=6", type: "image/png", sizes: "512x512" },
       ],
-      apple: [{ url: "/apple-icon.png?v=5", sizes: "180x180" }],
+      apple: [{ url: "/apple-icon.png?v=6", sizes: "180x180" }],
     },
     twitter: {
       card: "summary_large_image",

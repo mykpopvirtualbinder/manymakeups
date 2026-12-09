@@ -22,7 +22,7 @@ export const site = {
   description:
     "Maquillaje y peinado para parejas — novias, novios y novies — y eventos en Nules y Castellón. Belleza real, de alto standing, por Ana Zarza.",
   tagline: "Belleza que se sostiene hasta el último baile.",
-  logo: "/brand/logo-mark.png",
+  logo: "/brand/logo-beige.png",
   sameAs: [
     "https://www.bodas.net/belleza-novias/many-makeups-by-ana-zarza--e191111",
     "https://www.linkedin.com/in/ana-zarza-34020582",
