@@ -223,6 +223,21 @@ export async function deleteClient(id: string) {
   return true;
 }
 
+async function notifyAdminAboutNotice(notice: NewStudioNotice) {
+  if (notice.fromStudio) return;
+  try {
+    const { sendAdminPush } = await import("@/lib/portal/web-push");
+    await sendAdminPush({
+      title: "Aviso del estudio",
+      body: String(notice.message || "Hay un aviso nuevo de una clienta.").slice(0, 180),
+      url: "/privado/avisos",
+      tag: "mm-aviso",
+    });
+  } catch {
+    /* el aviso ya está guardado */
+  }
+}
+
 export async function saveClient(next: ClientRecord, notice?: NewStudioNotice) {
   const db = await readDb();
   const record = normalizeClient(next);
@@ -231,6 +246,7 @@ export async function saveClient(next: ClientRecord, notice?: NewStudioNotice) {
   else db.clients[index] = record;
   if (notice) pushNotice(db, record.id, notice);
   await writeDb(db);
+  if (notice) await notifyAdminAboutNotice(notice);
   return record;
 }
 
@@ -238,6 +254,7 @@ export async function addStudioNotice(clientId: string, notice: NewStudioNotice)
   const db = await readDb();
   pushNotice(db, clientId, notice);
   await writeDb(db);
+  await notifyAdminAboutNotice(notice);
 }
 
 export async function listNotices() {

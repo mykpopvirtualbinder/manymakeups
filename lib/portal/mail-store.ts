@@ -433,6 +433,17 @@ export async function storeIncoming(raw: Buffer, envelopeTo: string) {
     })),
   };
   await saveRecord(record, kept.map((file) => ({ id: file.id, bytes: file.bytes, contentType: file.contentType })));
+  try {
+    const { sendAdminPush } = await import("@/lib/portal/web-push");
+    await sendAdminPush({
+      title: record.subject || "Correo nuevo",
+      body: `${record.from}\n${box.address}`.slice(0, 180),
+      url: "/privado/correo",
+      tag: "mm-correo",
+    });
+  } catch {
+    /* el correo ya está guardado */
+  }
 }
 
 const MAX_INBOUND_BYTES = 18_000_000;

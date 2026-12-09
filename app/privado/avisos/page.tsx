@@ -1,5 +1,6 @@
 import { MailSetupNotice } from "@/app/components/portal/MailSetupNotice";
 import { PortalFrame, PortalNotice } from "@/app/components/portal/PortalFrame";
+import { PushNotificationsCard } from "@/app/components/portal/PushNotificationsCard";
 import { StudioAside } from "@/app/components/portal/StudioAside";
 import { StudioInbox } from "@/app/components/portal/StudioInbox";
 import { fullName } from "@/lib/portal/names";
@@ -50,6 +51,9 @@ export default async function StudioInboxPage({
     >
       <div data-portal-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-16">
       <MailSetupNotice />
+      <div className="mb-6">
+        <PushNotificationsCard />
+      </div>
       {ok === "respuesta" ? (
         <PortalNotice>Respuesta enviada a su correo.</PortalNotice>
       ) : null}

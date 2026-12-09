@@ -1,8 +1,10 @@
 "use client";
 
+import { enableWebPush, notificationPermission } from "@/lib/portal/push-client";
 import { useEffect, useRef, useState } from "react";
 
 const STORAGE_KEY = "mm:a2hs-dismissed";
+const PUSH_PROMPT_KEY = "mm:push-prompt-dismissed";
 const DISMISS_DAYS = 21;
 const REQUEST_EVENT = "mm:request-a2hs";
 
@@ -34,9 +36,9 @@ function isIosSafari() {
   return iOS && webkit && notOther;
 }
 
-function wasDismissedRecently() {
+function wasDismissedRecently(key: string) {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(key);
     if (!raw) return false;
     const at = Number(raw);
     if (!Number.isFinite(at)) return false;
@@ -46,9 +48,9 @@ function wasDismissedRecently() {
   }
 }
 
-function markDismissed() {
+function markDismissed(key: string) {
   try {
-    localStorage.setItem(STORAGE_KEY, String(Date.now()));
+    localStorage.setItem(key, String(Date.now()));
   } catch {
     /* ignore */
   }
@@ -58,17 +60,29 @@ export function AddToHomeScreen() {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIos, setShowIos] = useState(false);
   const [visible, setVisible] = useState(false);
+  const [mode, setMode] = useState<"install" | "push">("install");
   const deferredRef = useRef<BeforeInstallPromptEvent | null>(null);
 
   const dismiss = () => {
-    markDismissed();
+    markDismissed(mode === "push" ? PUSH_PROMPT_KEY : STORAGE_KEY);
     setVisible(false);
+  };
+
+  const offerPush = () => {
+    if (wasDismissedRecently(PUSH_PROMPT_KEY)) return;
+    if (notificationPermission() !== "default") return;
+    window.setTimeout(() => {
+      setMode("push");
+      setShowIos(false);
+      setVisible(true);
+    }, 900);
   };
 
   const runNativeInstall = async () => {
     const event = deferredRef.current || window.__mmDeferredInstall || null;
     if (!event) {
       if (isIosSafari()) {
+        setMode("install");
         setShowIos(true);
         setVisible(true);
       }
@@ -80,8 +94,9 @@ export function AddToHomeScreen() {
       deferredRef.current = null;
       window.__mmDeferredInstall = null;
       setDeferred(null);
-      markDismissed();
+      markDismissed(STORAGE_KEY);
       setVisible(false);
+      if (choice.outcome === "accepted") offerPush();
       return choice.outcome === "accepted";
     } catch {
       return false;
@@ -102,7 +117,8 @@ export function AddToHomeScreen() {
       deferredRef.current = bip;
       window.__mmDeferredInstall = bip;
       setDeferred(bip);
-      if (!isStandalone() && !wasDismissedRecently()) {
+      if (!isStandalone() && !wasDismissedRecently(STORAGE_KEY)) {
+        setMode("install");
         setShowIos(false);
         setVisible(true);
       }
@@ -114,7 +130,8 @@ export function AddToHomeScreen() {
       window.__mmDeferredInstall = null;
       setDeferred(null);
       setVisible(false);
-      markDismissed();
+      markDismissed(STORAGE_KEY);
+      offerPush();
     };
     window.addEventListener("appinstalled", onInstalled);
 
@@ -122,6 +139,7 @@ export function AddToHomeScreen() {
     const onRequest = () => {
       void runNativeInstall().then((ok) => {
         if (!ok && isIosSafari()) {
+          setMode("install");
           setShowIos(true);
           setVisible(true);
         }
@@ -130,9 +148,16 @@ export function AddToHomeScreen() {
     window.addEventListener(REQUEST_EVENT, onRequest);
 
     let timer = 0;
-    if (!isStandalone() && isIosSafari() && !wasDismissedRecently()) {
+    if (!isStandalone() && isIosSafari() && !wasDismissedRecently(STORAGE_KEY)) {
       timer = window.setTimeout(() => {
+        setMode("install");
         setShowIos(true);
+        setVisible(true);
+      }, 1600);
+    } else if (isStandalone() && notificationPermission() === "default" && !wasDismissedRecently(PUSH_PROMPT_KEY)) {
+      timer = window.setTimeout(() => {
+        setMode("push");
+        setShowIos(false);
         setVisible(true);
       }, 1600);
     }
@@ -146,31 +171,43 @@ export function AddToHomeScreen() {
     };
   }, []);
 
-  if (!visible || isStandalone()) return null;
+  if (!visible) return null;
+  if (mode === "install" && isStandalone()) return null;
 
   return (
     <div
       role="dialog"
-      aria-label="Añadir a la pantalla de inicio"
+      aria-label={mode === "push" ? "Notificaciones" : "Añadir a la pantalla de inicio"}
       className="fixed inset-x-3 bottom-[calc(4.8rem+env(safe-area-inset-bottom))] z-[80] mx-auto max-w-md rounded-sm border border-ink/15 bg-porcelain p-4 text-ink shadow-[0_16px_40px_rgba(26,22,19,0.14)] md:bottom-4"
     >
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-sm border border-ink/10 bg-linen text-gilt" aria-hidden>
-          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="7" y="2" width="10" height="20" rx="2" />
-            <path d="M11 18h2" />
-          </svg>
+          {mode === "push" ? (
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 9a6 6 0 0 1 12 0c0 7 3 7 3 7H3s3 0 3-7" />
+              <path d="M10 19a2 2 0 0 0 4 0" />
+            </svg>
+          ) : (
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="7" y="2" width="10" height="20" rx="2" />
+              <path d="M11 18h2" />
+            </svg>
+          )}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="font-serif text-lg leading-tight">Añadir a la pantalla de inicio</p>
-          <p className="mt-1 text-sm text-ash">
-            {showIos
-              ? "En el iPhone o el iPad puedes dejar el estudio como una app."
-              : deferred
-                ? "Abre el estudio como una app: más rápido y a un toque."
-                : "En el menú del navegador elige «Instalar app» o «Añadir a la pantalla de inicio»."}
+          <p className="font-serif text-lg leading-tight">
+            {mode === "push" ? "Notificaciones" : "Añadir a la pantalla de inicio"}
           </p>
-          {showIos ? (
+          <p className="mt-1 text-sm text-ash">
+            {mode === "push"
+              ? "Actívalas para enterarte de avisos y correo aunque tengas la web cerrada."
+              : showIos
+                ? "En el iPhone o el iPad puedes dejar el estudio como una app."
+                : deferred
+                  ? "Abre el estudio como una app: más rápido y a un toque."
+                  : "En el menú del navegador elige «Instalar app» o «Añadir a la pantalla de inicio»."}
+          </p>
+          {mode === "install" && showIos ? (
             <p className="mt-2 flex items-center gap-2 text-sm text-ink">
               <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-gilt" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
                 <path d="M12 16V4" />
@@ -191,7 +228,23 @@ export function AddToHomeScreen() {
         <button type="button" onClick={dismiss} className="rounded-full border border-ink/15 px-3 py-1.5 text-sm text-ink hover:bg-ink/5">
           Ahora no
         </button>
-        {deferred ? (
+        {mode === "push" ? (
+          <button
+            type="button"
+            onClick={() => {
+              void enableWebPush().then((res) => {
+                markDismissed(PUSH_PROMPT_KEY);
+                setVisible(false);
+                if (!res.ok && res.error === "denied") {
+                  /* el permiso se ha denegado en el sistema */
+                }
+              });
+            }}
+            className="rounded-full bg-ink px-3 py-1.5 text-sm text-porcelain"
+          >
+            Activar notificaciones
+          </button>
+        ) : deferred ? (
           <button type="button" onClick={() => void runNativeInstall()} className="rounded-full bg-ink px-3 py-1.5 text-sm text-porcelain">
             Instalar ahora
           </button>
