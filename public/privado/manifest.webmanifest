@@ -1,0 +1,39 @@
+{
+  "name": "Many Makeups Estudio",
+  "short_name": "Estudio",
+  "description": "Área privada del estudio Many Makeups",
+  "id": "/privado/",
+  "start_url": "/privado/novias",
+  "scope": "/privado/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4f1ea",
+  "theme_color": "#f4f1ea",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "/privado/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/privado/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/privado/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/privado/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
