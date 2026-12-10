@@ -108,7 +108,10 @@ export function AddToHomeScreen() {
     if (!window.location.pathname.startsWith("/privado")) return;
 
     if ("serviceWorker" in navigator) {
-      void navigator.serviceWorker.register("/privado/sw.js", { scope: "/privado/" }).catch(() => {});
+      void navigator.serviceWorker
+        .register("/privado/sw.js", { scope: "/privado/" })
+        .then((reg) => reg.update().catch(() => {}))
+        .catch(() => {});
     }
 
     const onBeforeInstallPrompt = (event: Event) => {

@@ -11,7 +11,37 @@ export type AdminPushPayload = {
   body: string;
   url?: string;
   tag?: string;
+  /** Burbuja del icono; si no viene, se calcula al enviar. */
+  count?: number;
 };
+
+async function resolvePendingCount(hint?: number) {
+  if (typeof hint === "number" && Number.isFinite(hint)) {
+    return Math.max(0, Math.min(99, Math.floor(hint)));
+  }
+  try {
+    const [{ listNotices }, { unseenSnapshot }] = await Promise.all([
+      import("@/lib/portal/store"),
+      import("@/lib/portal/mail-store"),
+    ]);
+    let notices = 0;
+    try {
+      notices = (await listNotices()).filter((notice) => !notice.read && !notice.fromStudio).length;
+    } catch {
+      notices = 0;
+    }
+    let mail = 0;
+    try {
+      const snapshot = await unseenSnapshot();
+      mail = Object.values(snapshot.counts).reduce((sum, value) => sum + (Number(value) || 0), 0);
+    } catch {
+      mail = 0;
+    }
+    return Math.max(0, Math.min(99, notices + mail));
+  } catch {
+    return undefined;
+  }
+}
 
 type PushSub = {
   endpoint: string;
@@ -154,6 +184,7 @@ export async function sendAdminPush(payload: AdminPushPayload) {
   if (!record.subs.length) return { sent: 0, failed: 0 };
   let sent = 0;
   let failed = 0;
+  const count = await resolvePendingCount(payload.count);
   await Promise.all(
     record.subs.map(async (sub) => {
       const ok = await sendOne(sub, {
@@ -161,6 +192,7 @@ export async function sendAdminPush(payload: AdminPushPayload) {
         body,
         url: payload.url || "/privado/avisos",
         tag: payload.tag || "mm-estudio",
+        ...(typeof count === "number" ? { count } : {}),
       });
       if (ok) sent += 1;
       else failed += 1;

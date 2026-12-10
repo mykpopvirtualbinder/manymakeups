@@ -1,5 +1,6 @@
 import { AreaShell } from "@/app/components/AreaShell";
 import { AddToHomeScreen } from "@/app/components/portal/AddToHomeScreen";
+import { AppBadge } from "@/app/components/portal/AppBadge";
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 
@@ -32,6 +33,7 @@ export default function PrivateAreaLayout({ children }: { children: ReactNode })
   return (
     <AreaShell>
       {children}
+      <AppBadge />
       <AddToHomeScreen />
     </AreaShell>
   );
