@@ -101,6 +101,9 @@ export async function generateMetadata(): Promise<Metadata> {
           },
         }
       : { index: false, follow: false },
+    verification: {
+      google: "yUryoHKWHZ50J3OlnsL85HhHZEH7TRLjI-cSSxc0_x0",
+    },
   };
 }
 
