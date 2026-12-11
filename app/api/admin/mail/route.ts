@@ -14,6 +14,7 @@ import {
   unseenSnapshot,
 } from "@/lib/portal/mail-store";
 import { binderAct, binderMailError, binderUnseen, listBinder, readBinder, readBinderFile, sendBinderMessage } from "@/lib/portal/binder-mail";
+import { hostaliaMailError, koraAct, koraUnseen, listKora, readKora, readKoraFile, sendKora } from "@/lib/portal/hostalia-mail";
 import { hotmailAct, hotmailMailError, hotmailUnseen, listHotmail, listHotmailDrafts, readHotmail, readHotmailFile, saveHotmailDraft, sendHotmail } from "@/lib/portal/microsoft-mail";
 import { MAILBOXES, mailboxByKey, type MailFolder, type MailboxKey } from "@/lib/portal/mailboxes";
 import { mailPreviewEnabled, previewById, previewSummaries } from "@/lib/portal/mail-preview";
@@ -44,7 +45,7 @@ export async function GET(req: Request) {
   if (!admin) return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   const url = new URL(req.url);
   if (url.searchParams.get("unseen") === "1") {
-    const counts = { info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0 } as Record<MailboxKey | "binder" | "hotmail", number>;
+    const counts = { info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0, kora: 0 } as Record<MailboxKey | "binder" | "hotmail" | "kora", number>;
     const items: Array<{ id: string; account: string; from: string; subject: string }> = [];
     try {
       const snapshot = await unseenSnapshot();
@@ -66,6 +67,13 @@ export async function GET(req: Request) {
       items.push(...extra.items);
     } catch {
       /* Hotmail stays quiet until it is connected */
+    }
+    try {
+      const extra = await koraUnseen();
+      counts.kora = extra.count;
+      items.push(...extra.items);
+    } catch {
+      /* Koragenda stays quiet until Hostalia is configured */
     }
     if (mailPreviewEnabled()) {
       const samples = previewSummaries();
@@ -135,6 +143,30 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: pub.error, connect: pub.connect }, { status: pub.status });
     }
   }
+  if (accountParam === "kora") {
+    try {
+      const fileId = url.searchParams.get("file") || "";
+      const messageId = url.searchParams.get("id") || "";
+      const folder = parseFolder(url.searchParams.get("folder")) || "inbox";
+      if (fileId && messageId) {
+        const found = await readKoraFile(messageId, fileId, folder);
+        const filename = encodeURIComponent(found.filename);
+        const inline = found.contentType.startsWith("image/");
+        return new NextResponse(new Uint8Array(found.bytes), {
+          headers: {
+            "Content-Type": found.contentType,
+            "Content-Disposition": `${inline ? "inline" : "attachment"}; filename*=UTF-8''${filename}`,
+            "Cache-Control": "private, no-store",
+          },
+        });
+      }
+      if (messageId) return NextResponse.json({ message: await readKora(messageId, folder) });
+      return NextResponse.json({ messages: await listKora(folder) });
+    } catch (err) {
+      const pub = hostaliaMailError(err);
+      return NextResponse.json({ error: pub.error }, { status: pub.status });
+    }
+  }
   if (accountParam === "all" && !url.searchParams.get("id") && !url.searchParams.get("file")) {
     try {
       const folder = parseFolder(url.searchParams.get("folder")) || "inbox";
@@ -155,6 +187,11 @@ export async function GET(req: Request) {
         messages.push(...(await listHotmail(folder)));
       } catch {
         /* atelier mail still opens if Hotmail is quiet */
+      }
+      try {
+        messages.push(...(await listKora(folder)));
+      } catch {
+        /* atelier mail still opens if Koragenda is quiet */
       }
       messages.sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
       if (mailPreviewEnabled() && folder === "inbox") messages.unshift(...previewSummaries());
@@ -232,7 +269,7 @@ async function draftFolder(account = "") {
   } catch {
     hotmail = [];
   }
-  const counts = { info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0 };
+  const counts = { info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0, kora: 0 };
   const messages = [
     ...local.map((row) => ({
       id: row.id,
@@ -264,12 +301,14 @@ async function draftFolder(account = "") {
   return { count: messages.length, messages: visible, counts };
 }
 
-function limitError(account: "hotmail" | "binder" | "studio") {
+function limitError(account: "hotmail" | "binder" | "kora" | "studio") {
   const error = account === "hotmail"
     ? "Hotmail admite hasta 20 archivos y 20 MB."
     : account === "binder"
       ? "My K-pop Binder admite hasta 20 archivos y 20 MB."
-      : "Cada envío admite hasta 20 archivos y 20 MB.";
+      : account === "kora"
+        ? "Koragenda admite hasta 20 archivos y 20 MB."
+        : "Cada envío admite hasta 20 archivos y 20 MB.";
   return NextResponse.json({ error }, { status: 413 });
 }
 
@@ -336,6 +375,19 @@ export async function POST(req: Request) {
           replyAll: String(form.get("replyAll") || "") === "1",
           forwardId: String(form.get("forwardId") || ""),
           existingId: String(form.get("hotmailDraftId") || ""),
+          files: packed.files,
+        });
+        await forgetDraft(String(form.get("draftId") || ""));
+        return NextResponse.json({ ok: true });
+      }
+      if (accountName === "kora") {
+        const packed = await filesFromForm(form);
+        if (packed.files.length > OUT_FILES || packed.total > OUT_BYTES) return limitError("kora");
+        await sendKora({
+          to: String(form.get("to") || ""),
+          subject: String(form.get("subject") || ""),
+          text: String(form.get("text") || ""),
+          inReplyTo: String(form.get("inReplyTo") || ""),
           files: packed.files,
         });
         await forgetDraft(String(form.get("draftId") || ""));
@@ -493,6 +545,34 @@ export async function POST(req: Request) {
       }
       return NextResponse.json({ error: "Acción desconocida." }, { status: 400 });
     }
+    if (body.account === "kora") {
+      const folder = parseFolder(body.folder) || "inbox";
+      const ids = Array.isArray(body.ids) ? body.ids : [];
+      if (body.action === "delete" || body.action === "seen" || body.action === "move") {
+        await koraAct({ action: body.action, folder, ids, seen: Boolean(body.seen), destination: body.destination || "" });
+        return NextResponse.json({ ok: true });
+      }
+      if (body.action === "send") {
+        const listed = Array.isArray(body.files) ? body.files : [];
+        const pathnames = listed.map((file) => String(file.pathname || ""));
+        try {
+          const packed = await filesFromList(listed);
+          if (packed.files.length > OUT_FILES || packed.total > OUT_BYTES) return limitError("kora");
+          await sendKora({
+            to: String(body.to || ""),
+            subject: String(body.subject || ""),
+            text: String(body.text || ""),
+            inReplyTo: String(body.inReplyTo || ""),
+            files: packed.files,
+          });
+          await forgetDraft(String(body.draftId || ""));
+          return NextResponse.json({ ok: true });
+        } finally {
+          await Promise.all(pathnames.map((pathname) => dropOutbox(pathname)));
+        }
+      }
+      return NextResponse.json({ error: "Acción desconocida." }, { status: 400 });
+    }
     const box = mailboxByKey(body.account || "");
     if (!box) return NextResponse.json({ error: "Esa cuenta no está en el estudio." }, { status: 400 });
     const folder = parseFolder(body.folder) || "inbox";
@@ -546,6 +626,10 @@ export async function POST(req: Request) {
     if (err instanceof Error && err.name === "HotmailMail") {
       const pub = hotmailMailError(err);
       return NextResponse.json({ error: pub.error, connect: pub.connect }, { status: pub.status });
+    }
+    if (err instanceof Error && err.name === "HostaliaMail") {
+      const pub = hostaliaMailError(err);
+      return NextResponse.json({ error: pub.error }, { status: pub.status });
     }
     const pub = publicMailError(err);
     return NextResponse.json({ error: pub.error }, { status: pub.status });

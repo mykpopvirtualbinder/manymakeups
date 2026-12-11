@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ["imapflow", "mailparser", "nodemailer"],
   outputFileTracingIncludes: {
     "/api/portal/planning-pdf": ["./lib/portal/fonts/CormorantGaramond-Medium.ttf", "./lib/portal/fonts/Outfit-Regular.ttf"],
     "/api/portal/products-pdf": [

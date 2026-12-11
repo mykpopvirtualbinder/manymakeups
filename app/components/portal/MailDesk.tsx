@@ -1,15 +1,16 @@
 "use client";
 
-import { BINDER_MAILBOX, HOTMAIL_MAILBOX, MAILBOXES, type MailboxKey, type MailFolder } from "@/lib/portal/mailboxes";
+import { BINDER_MAILBOX, HOTMAIL_MAILBOX, KORA_MAILBOX, MAILBOXES, type MailboxKey, type MailFolder } from "@/lib/portal/mailboxes";
 import { cleanUrl, messageToPlain } from "@/lib/portal/mail-text";
 
-type DeskKey = MailboxKey | "binder" | "hotmail";
-const ACCOUNTS = [...MAILBOXES, BINDER_MAILBOX, HOTMAIL_MAILBOX];
+type DeskKey = MailboxKey | "binder" | "hotmail" | "kora";
+const ACCOUNTS = [...MAILBOXES, BINDER_MAILBOX, HOTMAIL_MAILBOX, KORA_MAILBOX];
 import { useCallback, useEffect, useRef, useState } from "react";
 
 type MailSummary = {
   id: string;
   account: DeskKey;
+  folder?: MailFolder;
   from: string;
   to: string;
   subject: string;
@@ -364,7 +365,7 @@ export function MailDesk() {
   const [selected, setSelected] = useState<MailMessage | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [selecting, setSelecting] = useState(false);
-  const [counts, setCounts] = useState<Counts>({ info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0 });
+  const [counts, setCounts] = useState<Counts>({ info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0, kora: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -386,7 +387,7 @@ export function MailDesk() {
     baseline: { to: string; subject: string; text: string; files: string };
   } | null>(null);
   const [draftCount, setDraftCount] = useState(0);
-  const [draftCounts, setDraftCounts] = useState<Counts>({ info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0 });
+  const [draftCounts, setDraftCounts] = useState<Counts>({ info: 0, accounting: 0, formaciones: 0, comercial: 0, management: 0, binder: 0, hotmail: 0, kora: 0 });
   const [files, setFiles] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
   const [phase, setPhase] = useState("");
@@ -535,7 +536,10 @@ export function MailDesk() {
     const row = messages.find((item) => item.id === id);
     const owner: DeskKey = row?.account || (place.account === "all" ? "info" : place.account);
     const wasUnseen = Boolean(row && !row.seen);
-    const res = await fetch(`/api/admin/mail?account=${owner}&id=${id}`, { cache: "no-store" });
+    const folder = row?.folder || (place.folder === "drafts" ? "inbox" : place.folder);
+    const params = new URLSearchParams({ account: owner, id });
+    if (folder) params.set("folder", folder);
+    const res = await fetch(`/api/admin/mail?${params}`, { cache: "no-store" });
     const json = (await res.json()) as { message?: MailMessage; error?: string };
     if (!res.ok || !json.message) {
       setError(json.error || "No se ha podido abrir el mensaje.");
@@ -668,9 +672,9 @@ export function MailDesk() {
     if (!compose || sending) return;
     const chosen = files.slice(0, MAX_FILES);
     const weight = chosen.reduce((sum, file) => sum + file.size, 0) + compose.savedFiles.reduce((sum, file) => sum + file.size, 0) + compose.forwardFiles.reduce((sum, file) => sum + file.size, 0) + compose.remoteFiles.reduce((sum, file) => sum + file.size, 0);
-    const outside = compose.from === "binder" || compose.from === "hotmail";
+    const outside = compose.from === "binder" || compose.from === "hotmail" || compose.from === "kora";
     if (files.length + compose.savedFiles.length + compose.forwardFiles.length + compose.remoteFiles.length > MAX_FILES || weight > MAX_BYTES) {
-      setError(compose.from === "hotmail" ? "Hotmail admite hasta 20 archivos y 20 MB." : compose.from === "binder" ? "My K-pop Binder admite hasta 20 archivos y 20 MB." : "Cada envío admite hasta 20 archivos y 20 MB.");
+      setError(compose.from === "hotmail" ? "Hotmail admite hasta 20 archivos y 20 MB." : compose.from === "binder" ? "My K-pop Binder admite hasta 20 archivos y 20 MB." : compose.from === "kora" ? "Koragenda admite hasta 20 archivos y 20 MB." : "Cada envío admite hasta 20 archivos y 20 MB.");
       return;
     }
     sendingRef.current = true;
@@ -1470,7 +1474,7 @@ export function MailDesk() {
                     ))}
                   </ul>
                 ) : null}
-                <p className="mt-2 text-[0.68rem] text-ash">{box.key === "binder" ? "Sale como STAFF My K-Pop Binder. Hasta 20 archivos y 20 MB." : box.key === "hotmail" ? "Sale como Ana Belén Martínez. Hasta 20 archivos y 20 MB." : "Hasta 20 archivos y 20 MB. Quien lo reciba verá este fondo y esta firma."}</p>
+                <p className="mt-2 text-[0.68rem] text-ash">{box.key === "binder" ? "Sale como STAFF My K-Pop Binder. Hasta 20 archivos y 20 MB." : box.key === "hotmail" ? "Sale como Ana Belén Martínez. Hasta 20 archivos y 20 MB." : box.key === "kora" ? "Sale como Koragenda (team@koragenda.com). Hasta 20 archivos y 20 MB." : "Hasta 20 archivos y 20 MB. Quien lo reciba verá este fondo y esta firma."}</p>
                 {box.signature ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={box.signature} alt="Firma" className="mt-4 w-[193px] max-w-full" />
@@ -1527,11 +1531,11 @@ export function MailDesk() {
                       <a
                         key={file.id}
                         className="block w-36 border border-ink/10 px-3 py-2 text-sm"
-                        href={`/api/admin/mail?account=${selected.account}&id=${selected.id}&file=${file.id}`}
+                        href={`/api/admin/mail?account=${selected.account}&id=${selected.id}&file=${file.id}${selected.folder ? `&folder=${selected.folder}` : ""}`}
                       >
                         {file.contentType.startsWith("image/") ? (
                           // eslint-disable-next-line @next/next/no-img-element
-                          <img alt="" className="mb-2 max-h-40 w-full object-contain" src={`/api/admin/mail?account=${selected.account}&id=${selected.id}&file=${file.id}`} />
+                          <img alt="" className="mb-2 max-h-40 w-full object-contain" src={`/api/admin/mail?account=${selected.account}&id=${selected.id}&file=${file.id}${selected.folder ? `&folder=${selected.folder}` : ""}`} />
                         ) : null}
                         <span className="block truncate">{file.filename}</span>
                         <span className="mt-1 block text-[0.68rem] text-ash">{formatSize(file.size)}</span>

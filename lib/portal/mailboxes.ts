@@ -22,6 +22,14 @@ export const HOTMAIL_MAILBOX = {
   signature: "",
 } as const;
 
+export const KORA_MAILBOX = {
+  address: "team@koragenda.com",
+  label: "Koragenda",
+  fromName: "Koragenda",
+  key: "kora",
+  signature: "",
+} as const;
+
 export const SIGNATURE_BACKGROUND = "#f4f1ea";
 
 export type MailboxKey = (typeof MAILBOXES)[number]["key"];

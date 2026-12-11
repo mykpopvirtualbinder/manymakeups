@@ -4,12 +4,12 @@ import { del, get, list, put } from "@vercel/blob";
 
 const ROOT = path.join(process.cwd(), "data");
 const INDEX_KEY = "mail/drafts/index.json";
-const ACCOUNTS = new Set(["info", "accounting", "formaciones", "comercial", "management", "binder", "hotmail"]);
+const ACCOUNTS = new Set(["info", "accounting", "formaciones", "comercial", "management", "binder", "hotmail", "kora"]);
 const MAX_DRAFTS = 200;
 const MAX_FILES = 20;
 const MAX_BYTES = 20_000_000;
 
-export type DraftAccount = "info" | "accounting" | "formaciones" | "comercial" | "management" | "binder" | "hotmail";
+export type DraftAccount = "info" | "accounting" | "formaciones" | "comercial" | "management" | "binder" | "hotmail" | "kora";
 
 export type DraftFile = {
   pathname: string;
