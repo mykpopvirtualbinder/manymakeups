@@ -56,8 +56,22 @@ export default async function ShopPage() {
         ],
       },
       {
+        "@type": "Store",
+        "@id": `${site.url}/tienda#shop`,
+        name: copy.seoTitle,
+        description: copy.seoDescription,
+        url: `${site.url}${shopPath}`,
+        image: `${site.url}/shop/carta.jpg`,
+        parentOrganization: { "@id": `${site.url}/#salon` },
+        priceRange: "€€",
+        currenciesAccepted: "EUR",
+        paymentAccepted: "Credit Card, Debit Card",
+        areaServed: { "@type": "Country", name: "Spain" },
+      },
+      {
         "@type": "ItemList",
         name: copy.seoTitle,
+        numberOfItems: products.length,
         itemListElement: products.map((product, index) => ({
           "@type": "ListItem",
           position: index + 1,

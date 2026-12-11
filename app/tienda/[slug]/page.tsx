@@ -57,7 +57,35 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           url: `${site.url}${productPath}`,
           priceCurrency: "EUR",
           price: (product.priceCents / 100).toFixed(2),
-          availability: "https://schema.org/PreOrder",
+          availability: "https://schema.org/InStock",
+          itemCondition: "https://schema.org/NewCondition",
+          shippingDetails: {
+            "@type": "OfferShippingDetails",
+            shippingDestination: {
+              "@type": "DefinedRegion",
+              addressCountry: "ES",
+            },
+            shippingRate: {
+              "@type": "MonetaryAmount",
+              value: "0",
+              currency: "EUR",
+            },
+            deliveryTime: {
+              "@type": "ShippingDeliveryTime",
+              handlingTime: {
+                "@type": "QuantitativeValue",
+                minValue: 1,
+                maxValue: 3,
+                unitCode: "DAY",
+              },
+              transitTime: {
+                "@type": "QuantitativeValue",
+                minValue: 1,
+                maxValue: 5,
+                unitCode: "DAY",
+              },
+            },
+          },
           seller: { "@id": `${site.url}/tienda#shop` },
         },
       },

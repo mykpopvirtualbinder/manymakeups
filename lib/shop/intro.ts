@@ -36,33 +36,33 @@ export const shopIntro: Record<
     title: "Extensiones.",
     description: "Extensiones de clip 100 % naturales. Envío a toda España. Gastos de envío gratuitos en pedidos superiores a 100 €.",
     lead: "Extensiones de clip 100 % naturales. Envío a toda España. Gastos de envío gratuitos en pedidos superiores a 100 €.",
-    seoTitle: "Extensiones de clip de cabello natural",
+    seoTitle: "Comprar extensiones de clip de pelo natural REMY | Many Makeups",
     seoDescription:
-      "Proveedor de extensiones de clip 100 % naturales, sistema REMY, con envío a toda España. Many Makeups, el atelier de Ana Zarza en Nules, las prepara y las envía. Gratis desde 100 €.",
+      "Tienda online de extensiones de clip 100 % naturales REMY. Compra desde España con envío gratis a partir de 100 €. Luxury, californianas y onduladas. Many Makeups by Ana Zarza.",
     faqsTitle: "Preguntas sobre las extensiones",
     faqs: [
       {
-        q: "¿Sois proveedor de extensiones de cabello?",
-        a: "Sí. Many Makeups prepara y envía extensiones de clip de cabello 100 % natural, sistema REMY, a toda España. Es la tienda del atelier, aparte del maquillaje y el peinado para bodas y eventos.",
+        q: "¿Puedo comprar extensiones de clip online?",
+        a: "Sí. En la tienda de Many Makeups puedes comprar extensiones de clip 100 % naturales REMY online, con envío a toda España y portes gratis desde 100 €.",
       },
       {
-        q: "¿Las extensiones son de pelo natural?",
-        a: "Sí. Todo el catálogo es cabello natural con la cutícula en la misma dirección, el sistema REMY, con doble costura y clips metálicos con silicona.",
+        q: "¿Las extensiones son de pelo natural REMY?",
+        a: "Sí. Todo el catálogo es cabello natural con la cutícula en la misma dirección (sistema REMY), doble costura y clips metálicos con silicona.",
       },
       {
-        q: "¿Enviáis las extensiones a toda España?",
-        a: "Sí. El envío es gratis por encima de 100 € y cuesta 2,90 € por debajo. En Canarias, Ceuta y Melilla el IVA se descuenta al pagar.",
+        q: "¿Cuánto cuesta el envío de las extensiones?",
+        a: "El envío es gratis por encima de 100 € y cuesta 2,90 € por debajo. En Canarias, Ceuta y Melilla el IVA se descuenta al pagar.",
       },
       {
-        q: "¿Las extensiones sustituyen al maquillaje de eventos?",
-        a: "No. El oficio del atelier sigue siendo el maquillaje y el peinado para bodas y eventos. Las extensiones son una línea más, para quien quiere el pelo además del estilismo.",
+        q: "¿Tenéis extensiones Luxury, californianas y onduladas?",
+        a: "Sí. El catálogo incluye color uniforme, californianas, onduladas y la línea Premium Luxury, con distintos largos y gramajes para integrarlas en tu pelo.",
       },
     ],
     home: {
-      kicker: "También",
-      title: "Extensiones de clip.",
-      body: "El atelier sigue siendo el maquillaje y el peinado para bodas y eventos. Además, preparo extensiones de clip de cabello 100 % natural y las envío a toda España.",
-      cta: "Ver las extensiones",
+      kicker: "Tienda online",
+      title: "Extensiones de clip REMY.",
+      body: "Cabello 100 % natural, listo para comprar online con envío a toda España y portes gratis desde 100 €. Luxury, californianas y onduladas, preparadas en el atelier.",
+      cta: "Comprar extensiones",
     },
     crumbHome: "Inicio",
     crumbShop: "Tienda",
@@ -120,9 +120,9 @@ export const shopIntro: Record<
     title: "Extensions.",
     description: "100% natural clip-in extensions. Delivery throughout Spain. Free shipping on orders over €100.",
     lead: "100% natural clip-in extensions. Delivery throughout Spain. Free shipping on orders over €100.",
-    seoTitle: "Natural clip-in hair extensions",
+    seoTitle: "Buy natural REMY clip-in hair extensions | Many Makeups",
     seoDescription:
-      "Supplier of 100% natural REMY clip-in extensions, delivered throughout Spain. Many Makeups, Ana Zarza’s atelier in Nules, prepares and ships them. Free delivery over €100.",
+      "Online shop for 100% natural REMY clip-in extensions. Ships across Spain, free over €100. Luxury, Californian and wavy sets from Many Makeups by Ana Zarza.",
     faqsTitle: "Questions about the extensions",
     faqs: [
       {
@@ -143,10 +143,10 @@ export const shopIntro: Record<
       },
     ],
     home: {
-      kicker: "Also",
-      title: "Clip-in extensions.",
-      body: "The atelier remains makeup and hair for weddings and events. Alongside that, I prepare 100% natural clip-in extensions and ship them throughout Spain.",
-      cta: "See the extensions",
+      kicker: "Online shop",
+      title: "REMY clip-in extensions.",
+      body: "100% natural hair, ready to buy online with delivery across Spain and free shipping from €100. Luxury, Californian and wavy sets, prepared in the atelier.",
+      cta: "Shop extensions",
     },
     crumbHome: "Home",
     crumbShop: "Shop",
@@ -204,9 +204,9 @@ export const shopIntro: Record<
     title: "Extensions.",
     description: "Extensions à clips 100 % naturelles. Livraison dans toute l'Espagne. Frais de livraison offerts pour les commandes supérieures à 100 €.",
     lead: "Extensions à clips 100 % naturelles. Livraison dans toute l'Espagne. Frais de livraison offerts pour les commandes supérieures à 100 €.",
-    seoTitle: "Extensions à clips en cheveux naturels",
+    seoTitle: "Acheter des extensions à clips REMY naturelles | Many Makeups",
     seoDescription:
-      "Fournisseur d’extensions à clips 100 % naturelles, système REMY, livrées dans toute l’Espagne. Many Makeups, l’atelier d’Ana Zarza à Nules, les prépare et les expédie. Offertes dès 100 €.",
+      "Boutique en ligne d’extensions à clips 100 % naturelles REMY. Livraison en Espagne, offerte dès 100 €. Luxury, californiennes et ondulées. Many Makeups by Ana Zarza.",
     faqsTitle: "Questions sur les extensions",
     faqs: [
       {
@@ -227,10 +227,10 @@ export const shopIntro: Record<
       },
     ],
     home: {
-      kicker: "Aussi",
-      title: "Extensions à clips.",
-      body: "L’atelier reste le maquillage et la coiffure pour les mariages et les événements. En plus, je prépare des extensions à clips en cheveux 100 % naturels et je les envoie dans toute l’Espagne.",
-      cta: "Voir les extensions",
+      kicker: "Boutique en ligne",
+      title: "Extensions à clips REMY.",
+      body: "Cheveux 100 % naturels, à acheter en ligne avec livraison dans toute l’Espagne et frais offerts dès 100 €. Luxury, californiennes et ondulées, préparées à l’atelier.",
+      cta: "Acheter des extensions",
     },
     crumbHome: "Accueil",
     crumbShop: "Boutique",

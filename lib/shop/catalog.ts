@@ -110,18 +110,23 @@ export function productName(item: Product, locale: Locale = "es") {
 }
 
 export function productSeoTitle(item: Product, locale: Locale = "es") {
-  const clip = locale === "en" ? "Clip-in extensions" : locale === "fr" ? "Extensions à clips" : "Extensiones de clip";
-  return `${clip}, ${productTitle(item, locale)}, ${item.lengthCm} cm, ${item.grams} g`;
+  const clip =
+    locale === "en"
+      ? "Buy REMY clip-in extensions"
+      : locale === "fr"
+        ? "Acheter extensions à clips REMY"
+        : "Comprar extensiones de clip REMY";
+  return `${clip}: ${productTitle(item, locale)} ${item.lengthCm} cm ${item.grams} g`;
 }
 
 export function productSeoDescription(item: Product, locale: Locale = "es") {
   const hair =
     locale === "en"
-      ? "100% natural REMY hair. Delivered throughout Spain."
+      ? "100% natural REMY clip-in hair. Ships across Spain, free over €100."
       : locale === "fr"
-        ? "Cheveux 100 % naturels, système REMY. Livraison dans toute l’Espagne."
-        : "Cabello 100 % natural, sistema REMY. Envío a toda España.";
-  return `${productSeoTitle(item, locale)}. ${hair} ${formatMoney(item.priceCents)}.`;
+        ? "Cheveux 100 % naturels REMY à clips. Livraison en Espagne, offerte dès 100 €."
+        : "Cabello 100 % natural REMY de clip. Envío a toda España, gratis desde 100 €.";
+  return `${productSeoTitle(item, locale)}. ${hair} ${formatMoney(item.priceCents)} IVA incl.`;
 }
 
 export function supplierSearchUrl(item: Product, color: string) {

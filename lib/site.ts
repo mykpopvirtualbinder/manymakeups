@@ -29,6 +29,22 @@ export const site = {
   ],
   googleReviewsUrl:
     "https://www.google.com/maps/search/?api=1&query=Many+Makeups+by+Ana+Zarza+Nules",
+  geo: {
+    latitude: 39.854898,
+    longitude: -0.153314,
+  },
+  /** Horario del estudio (Google Business Profile). */
+  openingHours: [
+    { days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], opens: "10:00", closes: "15:00" },
+    { days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"], opens: "16:30", closes: "19:30" },
+    { days: ["Saturday"], opens: "10:00", closes: "14:00" },
+  ],
+  /** Valoración pública en Google Maps. */
+  googleRating: {
+    value: 5,
+    count: 97,
+    best: 5,
+  },
 } as const;
 
 export const googleReviews = [
@@ -101,9 +117,9 @@ export const services = [
     title: "Eventos",
     href: "/eventos",
     text: "Servicios exclusivos de Glitter Bar, Beauty Corner y Beauty Parties. Diseñamos un espacio de belleza sofisticado que aporta valor a tu evento y destaca por su elegancia, huyendo de los excesos y del ruido visual.",
-    seoTitle: "Servicios de belleza y fantasía para eventos",
+    seoTitle: "Glitter Bar y belleza para eventos en Castellón | Many Makeups",
     seoDescription:
-      "Maquillaje y peinado para eventos en Nules y Castellón: invitadas, Glitter Bar, beauty corner y beauty parties. Estilismo de alto nivel, sin teatro.",
+      "Maquillaje y peinado para eventos en Nules y Castellón: invitadas, Glitter Bar, beauty corner y beauty parties. Estilismo de alto nivel con Ana Zarza.",
   },
   {
     n: "03",
@@ -111,9 +127,9 @@ export const services = [
     title: "Formación",
     href: "/formacion",
     text: "Formación privada y a medida. Aprende a diseñar tu propia imagen con técnica profesional, elegancia y resultados reales, sin artificios ni disfraces.",
-    seoTitle: "Automaquillaje: Técnica y Criterio",
+    seoTitle: "Curso de automaquillaje en Castellón | Many Makeups",
     seoDescription:
-      "Formación privada de automaquillaje en Nules y Castellón. Técnica, criterio y un look que te reconoce en el espejo.",
+      "Formación privada de automaquillaje en Nules y Castellón. Técnica, criterio y un look que te reconoce en el espejo, con Ana Zarza.",
   },
   {
     n: "04",
@@ -121,7 +137,7 @@ export const services = [
     title: "Piel",
     href: "/piel",
     text: "Diagnóstico experto, tratamientos en cabina y diseño de tu rutina en casa. Abordamos el cuidado de la piel desde la salud, la técnica y los resultados reales, lejos de las promesas vacías de un anuncio.",
-    seoTitle: "Cuidado Facial: Salud y Técnica",
+    seoTitle: "Cuidado facial y estética en Nules y Castellón | Many Makeups",
     seoDescription:
       "Diagnóstico de piel, cabina y rutina en casa en Nules y Castellón. Estética desde la salud, con Ana Zarza.",
   },
@@ -131,7 +147,7 @@ export const services = [
     title: "Profesionales",
     href: "/profesionales",
     text: "Mentoría avanzada para perfeccionar la técnica de maquillaje y peinado, y desarrollar un criterio profesional sólido. Un aprendizaje integral basado en el oficio real, que abarca desde el trabajo de estudio hasta la gestión estratégica de tu marca.",
-    seoTitle: "Formación para Maquilladores y Estilistas",
+    seoTitle: "Formación para maquilladores en Castellón | Many Makeups",
     seoDescription:
       "Formación para profesionales del maquillaje y el peinado en Castellón y Valencia. Técnica, piel y criterio, con Ana Zarza.",
   },

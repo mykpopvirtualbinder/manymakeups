@@ -16,9 +16,11 @@ export default async function ProfesionalesPage() {
 
   return (
     <ServiceView
+      path="/profesionales"
       kicker={copy.kicker}
       title={copy.title}
       lead={copy.lead}
+      seoDescription={copy.seoDescription}
       images={[
         {
           name: "profesionales.jpg",

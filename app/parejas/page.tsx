@@ -23,9 +23,11 @@ export default async function ParejasPage() {
 
   return (
     <ServiceView
+      path="/parejas"
       kicker={copy.kicker}
       title={copy.title}
       lead={copy.lead}
+      seoDescription={copy.seoDescription}
       images={[rings, ...photos.featured]}
       wideHero
       ctaHref="/#contacto"

@@ -1,6 +1,7 @@
 import { DrawFrame } from "./DrawFrame";
 import { Reveal } from "./Reveal";
 import { ServiceImageGrid } from "./ServiceImageGrid";
+import { ServiceJsonLd } from "./ServiceJsonLd";
 import { SiteFooter } from "./SiteFooter";
 import { SiteHeader } from "./SiteHeader";
 import { site } from "@/lib/site";
@@ -8,9 +9,11 @@ import { getLocale, getMessages, localePath } from "@/lib/i18n";
 import type { Photo } from "@/lib/photos";
 
 type ServiceViewProps = {
+  path: string;
   kicker: string;
   title: string;
   lead: string;
+  seoDescription?: string;
   paragraphs: string[];
   points: { title: string; text: string }[];
   images?: Photo[];
@@ -24,9 +27,11 @@ type ServiceViewProps = {
 };
 
 export async function ServiceView({
+  path,
   kicker,
   title,
   lead,
+  seoDescription,
   paragraphs,
   points,
   images = [],
@@ -46,6 +51,7 @@ export async function ServiceView({
       : localePath(locale, ctaHref);
   return (
     <div className="min-h-full bg-porcelain text-ink">
+      <ServiceJsonLd path={path} name={title} description={seoDescription || lead} />
       <SiteHeader />
       <main>
         <article className="mx-auto max-w-[960px] px-6 pb-24 pt-6 md:px-10 md:pt-10">

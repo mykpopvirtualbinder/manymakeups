@@ -150,8 +150,8 @@ export const es: Messages = {
     homeTitle:
       "Maquillaje y peinado para novias y eventos en Castellón | Many Makeups",
     homeDescription:
-      "Maquillaje y peinado para parejas — novias, novios y novies — y eventos en Nules y Castellón. Belleza real, de alto standing, por Ana Zarza.",
-    ogTitle: "Many Makeups · Ana Zarza",
+      "Maquillaje y peinado para novias, novios y eventos en Nules y Castellón. Belleza real de alto standing por Ana Zarza. Estudio con 5★ en Google.",
+    ogTitle: "Many Makeups · Ana Zarza · Nules, Castellón",
     notFoundTitle: "Página no encontrada",
     notFoundHeading: "Esta página no existe.",
     notFoundBody: "Vuelve al atelier o escribe si buscabas una fecha.",
@@ -379,9 +379,9 @@ export const es: Messages = {
       title: "Servicios de belleza y fantasía para eventos",
       lead:
         "Servicios exclusivos de Glitter Bar, Beauty Corner y Beauty Parties. Diseñamos un espacio de belleza sofisticado que aporta valor a tu evento y destaca por su elegancia, huyendo de los excesos y del ruido visual.",
-      seoTitle: "Servicios de belleza y fantasía para eventos",
+      seoTitle: "Glitter Bar y belleza para eventos en Castellón | Many Makeups",
       seoDescription:
-        "Maquillaje y peinado para eventos en Nules y Castellón: invitadas, Glitter Bar, beauty corner y beauty parties. Estilismo de alto nivel, sin teatro.",
+        "Maquillaje y peinado para eventos en Nules y Castellón: invitadas, Glitter Bar, beauty corner y beauty parties. Estilismo de alto nivel con Ana Zarza.",
       pullQuote: "Ritmo de atelier, no de cola",
       paragraphs: [
         "Servicios exclusivos de Glitter Bar, Beauty Corner y Beauty Parties en Nules y Castellón. Trasladamos nuestro criterio de elegancia y naturalidad a tu celebración, ya sea una boda, un evento corporativo o un lanzamiento de marca. Huimos del concepto de 'cola' y ofrecemos una experiencia de atelier en directo: productos premium, técnica impecable y un cuidado personalizado para que cada asistente disfrute del maquillaje como parte inolvidable del evento.",
@@ -407,9 +407,9 @@ export const es: Messages = {
       title: "Automaquillaje: Técnica y Criterio",
       lead:
         "Formación privada y a medida. Aprende a diseñar tu propia imagen con técnica profesional, elegancia y resultados reales, sin artificios ni disfraces.",
-      seoTitle: "Automaquillaje: Técnica y Criterio",
+      seoTitle: "Curso de automaquillaje en Castellón | Many Makeups",
       seoDescription:
-        "Formación privada de automaquillaje en Nules y Castellón. Técnica, criterio y un look que te reconoce en el espejo.",
+        "Formación privada de automaquillaje en Nules y Castellón. Técnica, criterio y un look que te reconoce en el espejo, con Ana Zarza.",
       paragraphs: [
         "Olvida los tutoriales genéricos; aquí enseño criterio. Desde mi espacio en Nules (o a domicilio), ofrezco sesiones individuales o en petit comité. Trabajamos la luz, el color y la técnica para que domines un método infalible. Trae tu neceser: analizaremos los productos que ya tienes, conservaremos lo que funciona y puliremos los gestos que te sobran para que el resultado sea siempre impecable.",
       ],
@@ -438,7 +438,7 @@ export const es: Messages = {
       title: "Cuidado Facial: Salud y Técnica",
       lead:
         "Diagnóstico experto, tratamientos en cabina y diseño de tu rutina en casa. Abordamos el cuidado de la piel desde la salud, la técnica y los resultados reales, lejos de las promesas vacías de un anuncio.",
-      seoTitle: "Cuidado Facial: Salud y Técnica",
+      seoTitle: "Cuidado facial y estética en Nules y Castellón | Many Makeups",
       seoDescription:
         "Diagnóstico de piel, cabina y rutina en casa en Nules y Castellón. Estética desde la salud, con Ana Zarza.",
       paragraphs: [
@@ -465,7 +465,7 @@ export const es: Messages = {
       title: "Formación para Maquilladores y Estilistas",
       lead:
         "Mentoría avanzada para perfeccionar la técnica de maquillaje y peinado, y desarrollar un criterio profesional sólido. Un aprendizaje integral basado en el oficio real, que abarca desde el trabajo de estudio hasta la gestión estratégica de tu marca.",
-      seoTitle: "Formación para Maquilladores y Estilistas",
+      seoTitle: "Formación para maquilladores en Castellón | Many Makeups",
       seoDescription:
         "Formación para profesionales del maquillaje y el peinado en Castellón y Valencia. Técnica, piel y criterio, con Ana Zarza.",
       paragraphs: [
@@ -498,8 +498,8 @@ export const en: Messages = {
     homeTitle:
       "Bridal and event makeup and hair in Castellón | Many Makeups",
     homeDescription:
-      "Makeup and hair for couples — brides, grooms and everyone getting married — and events in Nules and Castellón. Real beauty, high standing, by Ana Zarza.",
-    ogTitle: "Many Makeups · Ana Zarza",
+      "Makeup and hair for brides, grooms and events in Nules and Castellón. Real high-standing beauty by Ana Zarza. Studio rated 5★ on Google.",
+    ogTitle: "Many Makeups · Ana Zarza · Nules, Castellón",
     notFoundTitle: "Page not found",
     notFoundHeading: "This page does not exist.",
     notFoundBody: "Return to the atelier, or write if you were looking for a date.",
@@ -726,9 +726,9 @@ export const en: Messages = {
       title: "Beauty and fantasy services for events",
       lead:
         "Exclusive Glitter Bar, Beauty Corner and Beauty Party services. We design a sophisticated beauty space that adds value to your event and stands out for its elegance — never excess or visual noise.",
-      seoTitle: "Beauty and fantasy services for events",
+      seoTitle: "Glitter Bar and event beauty in Castellón | Many Makeups",
       seoDescription:
-        "Event makeup and hair in Nules and Castellón: Glitter Bar, beauty corner and beauty parties. High-level styling, no theatre.",
+        "Event makeup and hair in Nules and Castellón: Glitter Bar, beauty corner and beauty parties. High-level styling with Ana Zarza.",
       pullQuote: "Atelier pace, not a queue",
       paragraphs: [
         "Exclusive Glitter Bar, Beauty Corner and Beauty Party services in Nules and Castellón. We bring our standard of elegance and naturalness to your celebration — a wedding, a corporate event or a brand launch. We reject the idea of a queue and offer a live atelier experience: premium products, impeccable technique and personal care, so every guest enjoys makeup as an unforgettable part of the event.",
@@ -754,9 +754,9 @@ export const en: Messages = {
       title: "Self-makeup: Technique and judgement",
       lead:
         "Private, tailored training. Learn to design your own image with professional technique, elegance and real results — no artifice, no costume.",
-      seoTitle: "Self-makeup: Technique and judgement",
+      seoTitle: "Self-makeup course in Castellón | Many Makeups",
       seoDescription:
-        "Private self-makeup training in Nules and Castellón. Technique, judgement and a look you recognise in the mirror.",
+        "Private self-makeup training in Nules and Castellón. Technique, judgement and a look you recognise in the mirror, with Ana Zarza.",
       paragraphs: [
         "Forget generic tutorials; here I teach judgement. From my space in Nules (or at your home), I offer one-to-one sessions or a petit comité. We work light, colour and technique so you master a method you can rely on. Bring your kit: we will look at what you already own, keep what works and refine the gestures you do not need, so the result is always impeccable.",
       ],
@@ -785,7 +785,7 @@ export const en: Messages = {
       title: "Facial care: Health and technique",
       lead:
         "Expert diagnosis, in-cabin treatments and a home routine designed for you. We approach skin from health, technique and real results — far from empty advertising promises.",
-      seoTitle: "Facial care: Health and technique",
+      seoTitle: "Facial care in Nules and Castellón | Many Makeups",
       seoDescription:
         "Skin diagnosis, cabin and home routine in Nules and Castellón. Aesthetics from health, with Ana Zarza.",
       paragraphs: [
@@ -812,7 +812,7 @@ export const en: Messages = {
       title: "Training for makeup artists and stylists",
       lead:
         "Advanced mentoring to refine makeup and hair technique and build solid professional judgement. Integral learning grounded in real craft, from studio work to the strategic running of your brand.",
-      seoTitle: "Training for makeup artists and stylists",
+      seoTitle: "Makeup artist training in Castellón | Many Makeups",
       seoDescription:
         "Professional makeup and hair training in Castellón and Valencia. Technique, skin and judgement, with Ana Zarza.",
       paragraphs: [
@@ -845,8 +845,8 @@ export const fr: Messages = {
     homeTitle:
       "Maquillage et coiffure pour mariages et événements à Castellón | Many Makeups",
     homeDescription:
-      "Maquillage et coiffure pour les couples — mariées, mariés et toutes les personnes qui se marient — et les événements à Nules et Castellón. Beauté réelle, haut standing, par Ana Zarza.",
-    ogTitle: "Many Makeups · Ana Zarza",
+      "Maquillage et coiffure pour mariées, mariés et événements à Nules et Castellón. Beauté réelle de haut standing par Ana Zarza. Atelier noté 5★ sur Google.",
+    ogTitle: "Many Makeups · Ana Zarza · Nules, Castellón",
     notFoundTitle: "Page introuvable",
     notFoundHeading: "Cette page n’existe pas.",
     notFoundBody: "Reviens à l’atelier, ou écris si tu cherchais une date.",
@@ -1074,9 +1074,9 @@ export const fr: Messages = {
       title: "Services de beauté et de fantaisie pour événements",
       lead:
         "Services exclusifs de Glitter Bar, Beauty Corner et Beauty Parties. Nous concevons un espace beauté sophistiqué qui apporte de la valeur à ton événement et se distingue par son élégance, loin des excès et du bruit visuel.",
-      seoTitle: "Services de beauté et de fantaisie pour événements",
+      seoTitle: "Glitter Bar et beauté pour événements à Castellón | Many Makeups",
       seoDescription:
-        "Maquillage et coiffure pour événements à Nules et Castellón : Glitter Bar, beauty corner et beauty parties. Stylisme de haut niveau, sans théâtre.",
+        "Maquillage et coiffure pour événements à Nules et Castellón : Glitter Bar, beauty corner et beauty parties. Stylisme de haut niveau avec Ana Zarza.",
       pullQuote: "Rythme d’atelier, pas de file",
       paragraphs: [
         "Services exclusifs de Glitter Bar, Beauty Corner et Beauty Parties à Nules et Castellón. Nous apportons notre critère d’élégance et de naturel à ta célébration — mariage, événement d’entreprise ou lancement de marque. Nous refusons l’idée de la « file » et offrons une expérience d’atelier en direct : produits premium, technique impeccable et soin personnalisé, pour que chaque personne présente vive le maquillage comme une part inoubliable de l’événement.",
@@ -1102,9 +1102,9 @@ export const fr: Messages = {
       title: "Automaquillage : technique et jugement",
       lead:
         "Formation privée et sur mesure. Apprends à concevoir ta propre image avec une technique professionnelle, de l’élégance et des résultats réels, sans artifice ni déguisement.",
-      seoTitle: "Automaquillage : technique et jugement",
+      seoTitle: "Cours d’automaquillage à Castellón | Many Makeups",
       seoDescription:
-        "Formation privée d’automaquillage à Nules et Castellón. Technique, jugement et un look que tu reconnais dans le miroir.",
+        "Formation privée d’automaquillage à Nules et Castellón. Technique, jugement et un look que tu reconnais dans le miroir, avec Ana Zarza.",
       paragraphs: [
         "Oublie les tutoriels génériques ; ici, j’enseigne le jugement. Depuis mon espace à Nules (ou à domicile), je propose des séances individuelles ou en petit comité. Nous travaillons la lumière, la couleur et la technique pour que tu maîtrises une méthode infaillible. Apporte ton nécessaire : nous analyserons ce que tu as déjà, garderons ce qui fonctionne et affinerons les gestes en trop, pour un résultat toujours impeccable.",
       ],
@@ -1133,7 +1133,7 @@ export const fr: Messages = {
       title: "Soin du visage : santé et technique",
       lead:
         "Diagnostic expert, soins en cabine et routine à la maison conçue pour toi. Nous abordons le soin de la peau par la santé, la technique et les résultats réels, loin des promesses vides d’une publicité.",
-      seoTitle: "Soin du visage : santé et technique",
+      seoTitle: "Soin du visage à Nules et Castellón | Many Makeups",
       seoDescription:
         "Diagnostic de peau, cabine et routine à la maison à Nules et Castellón. Esthétique depuis la santé, avec Ana Zarza.",
       paragraphs: [
@@ -1160,7 +1160,7 @@ export const fr: Messages = {
       title: "Formation pour maquilleurs et stylistes",
       lead:
         "Mentorat avancé pour perfectionner la technique de maquillage et de coiffure, et construire un jugement professionnel solide. Un apprentissage intégral ancré dans le métier réel, du travail en studio à la gestion stratégique de ta marque.",
-      seoTitle: "Formation pour maquilleurs et stylistes",
+      seoTitle: "Formation pour maquilleurs à Castellón | Many Makeups",
       seoDescription:
         "Formation professionnelle de maquillage et de coiffure à Castellón et Valence. Technique, peau et jugement, avec Ana Zarza.",
       paragraphs: [

@@ -18,9 +18,11 @@ export default async function EventosPage() {
 
   return (
     <ServiceView
+      path="/eventos"
       kicker={copy.kicker}
       title={copy.title}
       lead={copy.lead}
+      seoDescription={copy.seoDescription}
       images={photos.gallery.eventos}
       showAllImages
       imageFrame="landscape"

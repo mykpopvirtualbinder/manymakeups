@@ -6,11 +6,18 @@ import { services, site } from "@/lib/site";
 
 function priorityFor(path: string) {
   if (path === "/") return 1;
+  if (path === "/tienda") return 0.95;
+  if (path.startsWith("/tienda/")) return 0.85;
   if (path === "/parejas" || path === "/eventos") return 0.9;
   if (path === "/formacion" || path === "/piel" || path === "/profesionales") return 0.8;
-  if (path === "/tienda") return 0.6;
-  if (path.startsWith("/tienda/")) return 0.5;
   return 0.3;
+}
+
+function frequencyFor(path: string): "daily" | "weekly" | "monthly" | "yearly" {
+  if (path === "/tienda" || path.startsWith("/tienda/")) return "daily";
+  if (path === "/" || path === "/parejas" || path === "/eventos") return "weekly";
+  if (yearly.has(path)) return "yearly";
+  return "monthly";
 }
 
 const yearly = new Set([
@@ -40,7 +47,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     return locales.map((locale) => ({
       url: `${site.url}${localePath(locale, path)}`,
       lastModified,
-      changeFrequency: (yearly.has(path) ? "yearly" : "monthly") as "yearly" | "monthly",
+      changeFrequency: frequencyFor(path),
       priority: priorityFor(path),
       alternates: { languages },
     }));

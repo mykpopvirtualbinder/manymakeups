@@ -39,10 +39,17 @@ export async function pageMeta({
       languages: languageMap(path),
     },
     openGraph: {
+      type: "website",
       url: canonical,
       title,
       description,
       locale: ogLocales[locale],
+      siteName: "Many Makeups",
+    },
+    twitter: {
+      card: "summary_large_image",
+      title,
+      description,
     },
   };
 }

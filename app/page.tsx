@@ -3,6 +3,7 @@ import { BeforeAfterGrid } from "./components/BeforeAfterGrid";
 import { BrandLogo } from "./components/BrandLogo";
 import { ContactForm } from "./components/ContactForm";
 import { DrawFrame } from "./components/DrawFrame";
+import { BreadcrumbJsonLd } from "./components/BreadcrumbJsonLd";
 import { FaqJsonLd } from "./components/FaqJsonLd";
 import { FeaturedLooks } from "./components/FeaturedLooks";
 import { GoogleReviews } from "./components/GoogleReviews";
@@ -13,6 +14,7 @@ import { SiteHeader } from "./components/SiteHeader";
 import { getPhotos } from "@/lib/photos";
 import { getLocale, getMessages, localePath, pageMeta } from "@/lib/i18n";
 import { shopIntro } from "@/lib/shop/intro";
+import { site } from "@/lib/site";
 import type { Metadata } from "next";
 import Image from "next/image";
 
@@ -34,6 +36,7 @@ export default async function Home() {
   return (
     <div className="min-h-full bg-porcelain text-ink">
       <FaqJsonLd />
+      <BreadcrumbJsonLd items={[{ name: site.name, path: "/" }]} />
       <SiteHeader />
 
       <main>

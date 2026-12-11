@@ -16,9 +16,11 @@ export default async function PielPage() {
 
   return (
     <ServiceView
+      path="/piel"
       kicker={copy.kicker}
       title={copy.title}
       lead={copy.lead}
+      seoDescription={copy.seoDescription}
       images={[
         {
           name: "piel.jpg",
