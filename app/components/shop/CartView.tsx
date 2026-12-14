@@ -106,11 +106,11 @@ export function CartView({ province }: { province: string }) {
                 {labels.color} {line.color.code} · {line.color.name}
               </p>
             </div>
-            <div className="flex items-center gap-4">
-              <label className="field-label">
+            <div className="flex items-start gap-3">
+              <label className="inline-flex flex-col gap-0.5 text-[0.58rem] uppercase tracking-[0.12em] text-ash">
                 {labels.qty}
                 <input
-                  className="field w-20"
+                  className="field h-6 w-10 px-1 py-0 text-center text-xs normal-case tracking-normal"
                   type="number"
                   min={1}
                   max={5}
@@ -123,10 +123,11 @@ export function CartView({ province }: { province: string }) {
               </label>
               <button
                 type="button"
-                className="text-[0.68rem] uppercase tracking-[0.16em] text-ash hover:text-ink"
+                className="inline-flex size-5 items-center justify-center text-sm leading-none text-ash hover:text-ink"
+                aria-label={labels.remove}
                 onClick={() => update(lines.filter((item) => !(item.productId === line.productId && item.color === line.color.code)))}
               >
-                {labels.remove}
+                ×
               </button>
             </div>
           </li>

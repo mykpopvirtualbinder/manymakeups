@@ -162,16 +162,16 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
       <aside className="h-fit border border-ink/10 p-5">
         <ul className="mb-5 space-y-4 border-b border-ink/10 pb-5">
           {detailed.map((line) => (
-            <li key={`${line.productId}-${line.color.code}`}>
-              <p className="font-serif text-xl leading-tight">{productName(line.product)}</p>
-              <p className="mt-1 text-xs text-ash">
-                {line.color.code} · {line.color.name}
-              </p>
-              <div className="mt-2 flex items-center gap-3">
-                <label className="flex items-center gap-1 text-[0.68rem] uppercase tracking-[0.14em] text-ash">
+            <li key={`${line.productId}-${line.color.code}`} className="flex items-start justify-between gap-3">
+              <div className="min-w-0">
+                <p className="font-serif text-xl leading-tight">{productName(line.product)}</p>
+                <p className="mt-1 text-xs text-ash">
+                  {line.color.code} · {line.color.name}
+                </p>
+                <label className="mt-1.5 inline-flex flex-col gap-0.5 text-[0.58rem] uppercase tracking-[0.12em] text-ash">
                   Cant.
                   <input
-                    className="field w-14 py-1"
+                    className="field h-6 w-10 px-1 py-0 text-center text-xs normal-case tracking-normal"
                     type="number"
                     min={1}
                     max={5}
@@ -186,16 +186,17 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
                     }}
                   />
                 </label>
-                <button
-                  type="button"
-                  className="text-[0.68rem] uppercase tracking-[0.14em] text-ash hover:text-ink"
-                  onClick={() =>
-                    updateCart(lines.filter((item) => !(item.productId === line.productId && item.color === line.color.code)))
-                  }
-                >
-                  Quitar
-                </button>
               </div>
+              <button
+                type="button"
+                className="inline-flex size-5 shrink-0 items-center justify-center text-sm leading-none text-ash hover:text-ink"
+                aria-label="Quitar"
+                onClick={() =>
+                  updateCart(lines.filter((item) => !(item.productId === line.productId && item.color === line.color.code)))
+                }
+              >
+                ×
+              </button>
             </li>
           ))}
         </ul>

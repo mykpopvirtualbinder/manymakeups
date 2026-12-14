@@ -148,42 +148,47 @@ export function CartLink({ label }: { label: string }) {
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img src={colorSample(line.color.code)} alt="" className="h-16 w-16 shrink-0 object-cover" />
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-serif text-lg leading-tight text-ink">{productTitle(line.product, locale)}</p>
-                        <p className="truncate text-xs text-ash">{productSummary(line.product, locale)}</p>
-                        <p className="mt-1 truncate text-xs text-ash">
-                          {line.color.code} · {line.color.name}
-                        </p>
-                        <div className="mt-2 flex items-center gap-3">
-                          <label className="flex items-center gap-1 text-[0.68rem] uppercase tracking-[0.14em] text-ash">
-                            {labels.qty}
-                            <input
-                              className="field w-14 py-1"
-                              type="number"
-                              min={1}
-                              max={5}
-                              value={line.qty}
-                              onChange={(event) => {
-                                const qty = Math.min(5, Math.max(1, Number(event.target.value) || 1));
-                                update(
-                                  lines.map((item) =>
-                                    item.productId === line.productId && item.color === line.color.code ? { ...item, qty } : item,
-                                  ),
-                                );
-                              }}
-                            />
-                          </label>
-                          <button
-                            type="button"
-                            className="text-[0.68rem] uppercase tracking-[0.14em] text-ash hover:text-ink"
-                            onClick={() =>
-                              update(lines.filter((item) => !(item.productId === line.productId && item.color === line.color.code)))
-                            }
-                          >
-                            {labels.remove}
-                          </button>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate font-serif text-lg leading-tight text-ink">{productTitle(line.product, locale)}</p>
+                            <p className="truncate text-xs text-ash">{productSummary(line.product, locale)}</p>
+                            <p className="mt-1 truncate text-xs text-ash">
+                              {line.color.code} · {line.color.name}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <button
+                              type="button"
+                              className="inline-flex size-5 items-center justify-center text-sm leading-none text-ash hover:text-ink"
+                              aria-label={labels.remove}
+                              onClick={() =>
+                                update(lines.filter((item) => !(item.productId === line.productId && item.color === line.color.code)))
+                              }
+                            >
+                              ×
+                            </button>
+                            <p className="text-sm text-ink">{formatMoney(line.product.priceCents * line.qty)}</p>
+                          </div>
                         </div>
+                        <label className="mt-1.5 inline-flex flex-col gap-0.5 text-[0.58rem] uppercase tracking-[0.12em] text-ash">
+                          {labels.qty}
+                          <input
+                            className="field h-6 w-10 px-1 py-0 text-center text-xs normal-case tracking-normal"
+                            type="number"
+                            min={1}
+                            max={5}
+                            value={line.qty}
+                            onChange={(event) => {
+                              const qty = Math.min(5, Math.max(1, Number(event.target.value) || 1));
+                              update(
+                                lines.map((item) =>
+                                  item.productId === line.productId && item.color === line.color.code ? { ...item, qty } : item,
+                                ),
+                              );
+                            }}
+                          />
+                        </label>
                       </div>
-                      <p className="shrink-0 text-sm text-ink">{formatMoney(line.product.priceCents * line.qty)}</p>
                     </li>
                   ))}
                 </ul>
