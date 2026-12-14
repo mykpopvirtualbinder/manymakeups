@@ -1,5 +1,6 @@
 import { LegalDoc } from "@/app/components/LegalDoc";
 import { PolicyBody } from "@/app/components/shop/PolicyBody";
+import { PolicyAck } from "@/app/components/shop/PolicyAck";
 import { getLocale, getMessages, pageMeta } from "@/lib/i18n";
 import { policyDate } from "@/lib/shop/policy-types";
 import { returnsPolicy } from "@/lib/shop/policy-returns";
@@ -18,6 +19,7 @@ export default async function DevolucionesPage() {
   const date = policyDate[locale];
   return (
     <LegalDoc kicker={t.legal.kicker} title={doc.title} updated={date.date} updatedLabel={date.label}>
+      <PolicyAck />
       <PolicyBody doc={doc} locale={locale} />
     </LegalDoc>
   );

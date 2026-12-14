@@ -10,6 +10,13 @@ import { AddressFields, type AddressValue } from "./AddressFields";
 import { PayBox } from "./PayBox";
 import { QuoteList } from "./QuoteList";
 import { readCart, writeCart, type CartLine } from "./cart-store";
+import { allPoliciesRead, onPolicyAck, readPolicyAck, type PolicyKey } from "./policy-ack";
+
+const POLICY_LINKS: Array<{ key: PolicyKey; href: string; label: string }> = [
+  { key: "sale", href: "/condiciones-de-venta", label: "condiciones de venta" },
+  { key: "shipping", href: "/envios", label: "envíos" },
+  { key: "returns", href: "/devoluciones", label: "devoluciones" },
+];
 
 export function CheckoutForm({ customer, local }: { customer: PublicCustomer; local: boolean }) {
   const [address, setAddress] = useState<AddressValue>({
@@ -22,6 +29,7 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
   const [dni, setDni] = useState(customer.dni);
   const [wantsInvoice, setWantsInvoice] = useState(false);
   const [accepted, setAccepted] = useState(false);
+  const [policies, setPolicies] = useState({ sale: false, shipping: false, returns: false });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [lines, setLines] = useState<CartLine[] | null>(null);
@@ -33,9 +41,17 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
   } | null>(null);
   const exempt = isExemptProvince(address.province);
   const invoice = exempt || wantsInvoice;
+  const policiesReady = allPoliciesRead(policies);
 
   useEffect(() => {
     setLines(readCart());
+    const sync = () => {
+      const next = readPolicyAck();
+      setPolicies(next);
+      if (!allPoliciesRead(next)) setAccepted(false);
+    };
+    sync();
+    return onPolicyAck(sync);
   }, []);
 
   const detailed = useMemo(() => {
@@ -58,6 +74,10 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!policiesReady) {
+      setError("Abre y lee las condiciones de venta, los envíos y las devoluciones antes de continuar.");
+      return;
+    }
     if (!accepted) {
       setError("Acepta las condiciones de venta para continuar.");
       return;
@@ -139,14 +159,45 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
           DNI o NIE {invoice ? "" : "(opcional)"}
           <input className="field" value={dni} required={invoice} onChange={(event) => setDni(event.target.value)} />
         </label>
-        <label className="flex items-start gap-3 text-sm normal-case tracking-normal text-ink">
-          <input type="checkbox" className="mt-1" checked={accepted} onChange={(event) => setAccepted(event.target.checked)} />
-          <span>
-            He leído las <a className="underline" href="/condiciones-de-venta">condiciones de venta</a>, los <a className="underline" href="/envios">envíos</a> y las <a className="underline" href="/devoluciones">devoluciones</a>.
-          </span>
-        </label>
+        <div className="space-y-2">
+          <label className={`flex items-start gap-3 text-sm normal-case tracking-normal ${policiesReady ? "text-ink" : "text-ash"}`}>
+            <input
+              type="checkbox"
+              className="mt-1"
+              checked={accepted}
+              disabled={!policiesReady}
+              onChange={(event) => {
+                if (!policiesReady) return;
+                setAccepted(event.target.checked);
+              }}
+            />
+            <span>
+              He leído las{" "}
+              {POLICY_LINKS.map((item, index) => (
+                <span key={item.key}>
+                  {index === 1 ? ", los " : index === 2 ? " y las " : ""}
+                  <a
+                    className={`underline ${policies[item.key] ? "text-ink" : "text-gilt"}`}
+                    href={item.href}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {item.label}
+                    {policies[item.key] ? " ✓" : ""}
+                  </a>
+                </span>
+              ))}
+              .
+            </span>
+          </label>
+          {!policiesReady ? (
+            <p className="text-sm leading-relaxed text-ash">
+              Abre cada enlace, léelo unos segundos y vuelve aquí. El cheque se activará cuando las tres estén leídas.
+            </p>
+          ) : null}
+        </div>
         {error ? <p className="text-sm text-ink">{error}</p> : null}
-        <button className="btn-atelier-solid btn-atelier self-start" type="submit" disabled={busy}>
+        <button className="btn-atelier-solid btn-atelier self-start" type="submit" disabled={busy || !policiesReady || !accepted}>
           {busy ? "Preparando…" : local ? "Reservar pedido" : "Continuar al pago"}
         </button>
         {local ? (
@@ -155,7 +206,7 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
           </p>
         ) : (
           <p className="text-sm leading-relaxed text-ash">
-            En la ventana de pago se reserva el importe. No se cobra hasta que confirme que hay stock. Klarna, Sequra, Revolut Pay o PayPal suman un 6 % de gestión.
+            En la ventana de pago se reserva el importe. No se cobra hasta que confirme que hay stock.
           </p>
         )}
       </div>

@@ -7,6 +7,13 @@ import { applyPaymentFee, EXEMPT_CHECKOUT_NOTE, formatMoney, isFeePaymentMethod 
 
 const cache = new Map<string, Promise<Stripe | null>>();
 
+const FEE_METHODS = [
+  { id: "klarna", label: "Klarna" },
+  { id: "sequra", label: "Sequra" },
+  { id: "revolut_pay", label: "Revolut Pay" },
+  { id: "paypal", label: "PayPal" },
+] as const;
+
 function stripePromise(key: string) {
   const found = cache.get(key);
   if (found) return found;
@@ -135,16 +142,23 @@ function PaymentForm({
         <p className="mt-2 text-sm text-ink">
           Incluye {formatMoney(fee)} de gestión de pago (6 %) por la pasarela elegida.
         </p>
-      ) : (
-        <p className="mt-2 text-sm text-ash">
-          Con tarjeta no hay recargo. Klarna, Sequra, Revolut Pay o PayPal suman un 6 % sobre el total.
-        </p>
-      )}
+      ) : null}
       <p className="mt-3 text-sm leading-relaxed text-ash">
         Se reserva este importe. No se cobra hasta que confirme el stock. Si no hay, anulo la reserva y no se te cobra. La retención suele durar unos 7 días.
       </p>
       {exempt ? <p className="mt-4 border border-gilt/50 bg-linen/70 px-4 py-3 text-sm leading-relaxed text-ink">{EXEMPT_CHECKOUT_NOTE}</p> : null}
-      <div className="mt-6">
+      <ul className="mt-6 space-y-2 border border-ink/10 px-3 py-3">
+        {FEE_METHODS.map((item) => (
+          <li
+            key={item.id}
+            className={`flex items-center justify-between gap-3 text-sm ${method === item.id ? "text-ink" : "text-ash"}`}
+          >
+            <span className="font-medium tracking-wide">{item.label}</span>
+            <span className="text-[0.68rem] uppercase tracking-[0.12em]">6% adicional por gastos de gestión</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-4">
         <PaymentElement onChange={onPaymentChange} />
       </div>
       {error ? <p className="mt-4 text-sm text-ink">{error}</p> : null}
