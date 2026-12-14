@@ -1,9 +1,9 @@
 "use client";
 
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
-import { loadStripe, type Stripe } from "@stripe/stripe-js";
-import { useState } from "react";
-import { EXEMPT_CHECKOUT_NOTE, formatMoney } from "@/lib/shop/quote";
+import { loadStripe, type Stripe, type StripePaymentElementChangeEvent } from "@stripe/stripe-js";
+import { useRef, useState } from "react";
+import { applyPaymentFee, EXEMPT_CHECKOUT_NOTE, formatMoney, isFeePaymentMethod } from "@/lib/shop/quote";
 
 const cache = new Map<string, Promise<Stripe | null>>();
 
@@ -19,27 +19,94 @@ export function PayBox({
   clientSecret,
   publishableKey,
   orderId,
-  totalCents,
+  baseTotalCents,
   exempt,
 }: {
   clientSecret: string;
   publishableKey: string;
   orderId: string;
-  totalCents: number;
+  baseTotalCents: number;
   exempt: boolean;
 }) {
   return (
     <Elements stripe={stripePromise(publishableKey)} options={{ clientSecret, appearance: { variables: { colorPrimary: "#1a1613", colorBackground: "#f4f1ea", colorText: "#1a1613", borderRadius: "0px" } } }}>
-      <PaymentForm orderId={orderId} totalCents={totalCents} exempt={exempt} />
+      <PaymentForm orderId={orderId} baseTotalCents={baseTotalCents} exempt={exempt} />
     </Elements>
   );
 }
 
-function PaymentForm({ orderId, totalCents, exempt }: { orderId: string; totalCents: number; exempt: boolean }) {
+function PaymentForm({
+  orderId,
+  baseTotalCents,
+  exempt,
+}: {
+  orderId: string;
+  baseTotalCents: number;
+  exempt: boolean;
+}) {
   const stripe = useStripe();
   const elements = useElements();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [method, setMethod] = useState("");
+  const [amount, setAmount] = useState(baseTotalCents);
+  const [fee, setFee] = useState(0);
+  const syncing = useRef(false);
+  const lastMethod = useRef("");
+
+  async function syncFee(nextMethod: string) {
+    if (!nextMethod || nextMethod === lastMethod.current || syncing.current) return;
+    syncing.current = true;
+    lastMethod.current = nextMethod;
+    setMethod(nextMethod);
+    setError("");
+    const preview = applyPaymentFee(
+      {
+        exempt,
+        goodsGrossCents: baseTotalCents,
+        goodsChargeCents: baseTotalCents,
+        shippingGrossCents: 0,
+        shippingChargeCents: 0,
+        ivaCents: 0,
+        totalCents: baseTotalCents,
+        freeShipping: true,
+      },
+      nextMethod,
+    );
+    setAmount(preview.totalCents);
+    setFee(preview.paymentFeeCents || 0);
+    try {
+      const response = await fetch("/api/shop/checkout/fee", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderId, method: nextMethod }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        error?: string;
+        totalCents?: number;
+        paymentFeeCents?: number;
+      } | null;
+      if (!response.ok || typeof data?.totalCents !== "number") {
+        setError(data?.error || "No he podido actualizar el importe con esta forma de pago.");
+        lastMethod.current = "";
+        return;
+      }
+      setAmount(data.totalCents);
+      setFee(data.paymentFeeCents || 0);
+      await elements?.fetchUpdates();
+    } catch {
+      setError("No he podido actualizar el importe con esta forma de pago.");
+      lastMethod.current = "";
+    } finally {
+      syncing.current = false;
+    }
+  }
+
+  function onPaymentChange(event: StripePaymentElementChangeEvent) {
+    const next = String(event.value?.type || "").toLowerCase();
+    if (!next) return;
+    void syncFee(next);
+  }
 
   return (
     <form
@@ -63,13 +130,22 @@ function PaymentForm({ orderId, totalCents, exempt }: { orderId: string; totalCe
         window.location.href = returnUrl;
       }}
     >
-      <p className="font-serif text-3xl">{formatMoney(totalCents)}</p>
+      <p className="font-serif text-3xl">{formatMoney(amount)}</p>
+      {fee > 0 || isFeePaymentMethod(method) ? (
+        <p className="mt-2 text-sm text-ink">
+          Incluye {formatMoney(fee)} de gestión de pago (6 %) por la pasarela elegida.
+        </p>
+      ) : (
+        <p className="mt-2 text-sm text-ash">
+          Con tarjeta no hay recargo. Klarna, Sequra, Revolut Pay o PayPal suman un 6 % sobre el total.
+        </p>
+      )}
       <p className="mt-3 text-sm leading-relaxed text-ash">
-        Se reserva este importe en la tarjeta. No se cobra hasta que confirme el stock. Si no hay, anulo la reserva y no se te cobra. La retención suele durar unos 7 días.
+        Se reserva este importe. No se cobra hasta que confirme el stock. Si no hay, anulo la reserva y no se te cobra. La retención suele durar unos 7 días.
       </p>
       {exempt ? <p className="mt-4 border border-gilt/50 bg-linen/70 px-4 py-3 text-sm leading-relaxed text-ink">{EXEMPT_CHECKOUT_NOTE}</p> : null}
       <div className="mt-6">
-        <PaymentElement />
+        <PaymentElement onChange={onPaymentChange} />
       </div>
       {error ? <p className="mt-4 text-sm text-ink">{error}</p> : null}
       <button className="btn-atelier-solid btn-atelier mt-6" type="submit" disabled={!stripe || busy}>

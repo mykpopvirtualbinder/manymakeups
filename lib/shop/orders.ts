@@ -1,9 +1,9 @@
 import { getProduct, productName } from "./catalog";
 import { getColor } from "./colors";
 import { mailOrder } from "./mail";
-import { captureHold, createHold, createReserveCheckout, paymentMode, readHold, refundHold, releaseHold, stripeClient } from "./payments";
+import { captureHold, createHold, createReserveCheckout, paymentMode, readHold, refundHold, releaseHold, stripeClient, updateHoldAmount } from "./payments";
 import { isExemptProvince } from "./places";
-import { baseFromGross, quoteOrder } from "./quote";
+import { ALT_PAYMENT_FEE_RATE, baseFromGross, isFeePaymentMethod, paymentFeeCents, quoteOrder } from "./quote";
 import { freshId, getOrder, listOrders, mutateShop, nextNumber, saveCustomer } from "./store";
 import type { Customer, LineStock, Order, OrderStatus } from "./types";
 import { addressIssue, clip, dniIssue, normalizeDni } from "./validate";
@@ -161,6 +161,8 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
     shippingChargeCents: quote.shippingChargeCents,
     ivaCents: quote.ivaCents,
     totalCents: quote.totalCents,
+    paymentFeeCents: 0,
+    paymentMethod: "",
     status: mode === "local" ? "authorized" : "pending_payment",
     paymentMode: mode === "local" ? "local" : "stripe",
     stripePaymentIntentId: "",
@@ -203,6 +205,38 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
   await rememberAddress(customer, order);
   if (order.status === "authorized") await mailOrder(order, "authorized", origin);
   return { order, clientSecret };
+}
+
+/** Ajusta el importe retenido según la pasarela (recargo 6 % en Klarna, Sequra, Revolut Pay y PayPal). */
+export async function setOrderPaymentMethod(orderId: string, customerId: string, method: string) {
+  const order = await getOrder(orderId);
+  if (!order || order.customerId !== customerId) throw new ShopError("Pedido no encontrado.");
+  if (order.status !== "pending_payment" || order.paymentMode !== "stripe" || !order.stripePaymentIntentId) {
+    throw new ShopError("Este pedido ya no admite cambio de pasarela.");
+  }
+  const base = order.goodsChargeCents + order.shippingChargeCents;
+  const nextMethod = isFeePaymentMethod(method) ? method : method || "";
+  const fee = paymentFeeCents(base, nextMethod);
+  const total = base + fee;
+  if (total < 1) throw new ShopError("El importe del pedido no es válido.");
+
+  try {
+    await updateHoldAmount(order.stripePaymentIntentId, total, {
+      paymentFeeCents: fee,
+      paymentMethod: nextMethod,
+    });
+  } catch {
+    throw new ShopError("No he podido actualizar el importe de la reserva.");
+  }
+
+  const saved = await patchOrder(orderId, (current) => {
+    if (current.status !== "pending_payment") return;
+    current.paymentFeeCents = fee;
+    current.paymentMethod = nextMethod;
+    current.totalCents = total;
+  });
+  if (!saved) throw new ShopError("No he podido guardar el recargo de la pasarela.");
+  return { order: saved, totalCents: total, paymentFeeCents: fee, paymentMethod: nextMethod };
 }
 
 export async function syncOrder(orderId: string, origin?: string) {
@@ -261,7 +295,12 @@ export function confirmedCharge(order: Order) {
     : goodsGrossCents -
       baseFromGross(goodsGrossCents) +
       (shippingGrossCents - baseFromGross(shippingGrossCents));
-  const totalCents = goodsChargeCents + shippingChargeCents;
+  const baseTotalCents = goodsChargeCents + shippingChargeCents;
+  const fee =
+    (order.paymentFeeCents || 0) > 0 || isFeePaymentMethod(order.paymentMethod)
+      ? Math.round(baseTotalCents * ALT_PAYMENT_FEE_RATE)
+      : 0;
+  const totalCents = baseTotalCents + fee;
   const quote = kept.length
     ? {
         goodsGrossCents,
@@ -270,6 +309,7 @@ export function confirmedCharge(order: Order) {
         shippingChargeCents,
         ivaCents,
         totalCents,
+        paymentFeeCents: fee,
       }
     : null;
   return { kept, reserved, pending, droppedCents, reservedCents, quote, captureCents: quote ? totalCents : 0 };
@@ -302,6 +342,7 @@ async function markConfirmed(
     shippingChargeCents: number;
     ivaCents: number;
     totalCents: number;
+    paymentFeeCents?: number;
   },
 ) {
   let changed = false;
@@ -315,6 +356,7 @@ async function markConfirmed(
       current.shippingChargeCents = settlement.shippingChargeCents;
       current.ivaCents = settlement.ivaCents;
       current.totalCents = settlement.totalCents;
+      if (typeof settlement.paymentFeeCents === "number") current.paymentFeeCents = settlement.paymentFeeCents;
     }
     if (!open) return;
     current.status = "confirmed";
@@ -378,6 +420,7 @@ export async function confirmOrder(id: string, origin: string) {
           shippingChargeCents: charge.quote.shippingChargeCents,
           ivaCents: charge.quote.ivaCents,
           totalCents: charge.quote.totalCents,
+          paymentFeeCents: charge.quote.paymentFeeCents || 0,
         }
       : undefined,
   );

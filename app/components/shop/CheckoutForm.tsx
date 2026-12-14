@@ -1,14 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { getProduct } from "@/lib/shop/catalog";
+import { getProduct, productName } from "@/lib/shop/catalog";
+import { getColor } from "@/lib/shop/colors";
 import { isExemptProvince } from "@/lib/shop/places";
 import { EXEMPT_CHECKOUT_NOTE, quoteOrder } from "@/lib/shop/quote";
 import type { PublicCustomer } from "@/lib/shop/types";
 import { AddressFields, type AddressValue } from "./AddressFields";
 import { PayBox } from "./PayBox";
 import { QuoteList } from "./QuoteList";
-import { readCart } from "./cart-store";
+import { readCart, writeCart, type CartLine } from "./cart-store";
 
 export function CheckoutForm({ customer, local }: { customer: PublicCustomer; local: boolean }) {
   const [address, setAddress] = useState<AddressValue>({
@@ -23,16 +24,37 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [goods, setGoods] = useState<number | null>(null);
-  const [payment, setPayment] = useState<{ clientSecret: string; publishableKey: string; orderId: string; totalCents: number } | null>(null);
+  const [lines, setLines] = useState<CartLine[] | null>(null);
+  const [payment, setPayment] = useState<{
+    clientSecret: string;
+    publishableKey: string;
+    orderId: string;
+    baseTotalCents: number;
+  } | null>(null);
   const exempt = isExemptProvince(address.province);
   const invoice = exempt || wantsInvoice;
-  const quote = useMemo(() => quoteOrder(goods ?? 0, exempt), [goods, exempt]);
 
   useEffect(() => {
-    const lines = readCart();
-    setGoods(lines.reduce((sum, line) => sum + (getProduct(line.productId)?.priceCents ?? 0) * line.qty, 0));
+    setLines(readCart());
   }, []);
+
+  const detailed = useMemo(() => {
+    if (!lines) return [];
+    return lines.flatMap((line) => {
+      const product = getProduct(line.productId);
+      const color = getColor(line.color);
+      if (!product || !color) return [];
+      return [{ ...line, product, color }];
+    });
+  }, [lines]);
+
+  const goods = detailed.reduce((sum, line) => sum + line.product.priceCents * line.qty, 0);
+  const quote = useMemo(() => quoteOrder(goods, exempt), [goods, exempt]);
+
+  function updateCart(next: CartLine[]) {
+    setLines(next);
+    writeCart(next);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,12 +62,16 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
       setError("Acepta las condiciones de venta para continuar.");
       return;
     }
+    if (!lines?.length) {
+      setError("La cesta está vacía.");
+      return;
+    }
     setBusy(true);
     setError("");
     const response = await fetch("/api/shop/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...address, dni, wantsInvoice: invoice, accepted: true, lines: readCart() }),
+      body: JSON.stringify({ ...address, dni, wantsInvoice: invoice, accepted: true, lines }),
     });
     const data = (await response.json().catch(() => null)) as {
       error?: string;
@@ -72,13 +98,13 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
       clientSecret: data.clientSecret,
       publishableKey: data.publishableKey,
       orderId: data.orderId,
-      totalCents: data.totalCents ?? quote.totalCents,
+      baseTotalCents: data.totalCents ?? quote.totalCents,
     });
   }
 
-  if (goods === null) return <p className="text-ash">Cargando la cesta…</p>;
+  if (lines === null) return <p className="text-ash">Cargando la cesta…</p>;
 
-  if (goods === 0) {
+  if (!detailed.length) {
     return (
       <div>
         <p className="text-ash">La cesta está vacía.</p>
@@ -129,11 +155,50 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
           </p>
         ) : (
           <p className="text-sm leading-relaxed text-ash">
-            En la ventana de pago se reserva el importe. No se cobra hasta que confirme que hay stock.
+            En la ventana de pago se reserva el importe. No se cobra hasta que confirme que hay stock. Klarna, Sequra, Revolut Pay o PayPal suman un 6 % de gestión.
           </p>
         )}
       </div>
       <aside className="h-fit border border-ink/10 p-5">
+        <ul className="mb-5 space-y-4 border-b border-ink/10 pb-5">
+          {detailed.map((line) => (
+            <li key={`${line.productId}-${line.color.code}`}>
+              <p className="font-serif text-xl leading-tight">{productName(line.product)}</p>
+              <p className="mt-1 text-xs text-ash">
+                {line.color.code} · {line.color.name}
+              </p>
+              <div className="mt-2 flex items-center gap-3">
+                <label className="flex items-center gap-1 text-[0.68rem] uppercase tracking-[0.14em] text-ash">
+                  Cant.
+                  <input
+                    className="field w-14 py-1"
+                    type="number"
+                    min={1}
+                    max={5}
+                    value={line.qty}
+                    onChange={(event) => {
+                      const qty = Math.min(5, Math.max(1, Number(event.target.value) || 1));
+                      updateCart(
+                        lines.map((item) =>
+                          item.productId === line.productId && item.color === line.color.code ? { ...item, qty } : item,
+                        ),
+                      );
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="text-[0.68rem] uppercase tracking-[0.14em] text-ash hover:text-ink"
+                  onClick={() =>
+                    updateCart(lines.filter((item) => !(item.productId === line.productId && item.color === line.color.code)))
+                  }
+                >
+                  Quitar
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
         <QuoteList quote={quote} />
       </aside>
     </form>

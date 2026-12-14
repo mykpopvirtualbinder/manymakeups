@@ -173,6 +173,9 @@ export default async function StudioOrderPage({
               <p className="text-sm text-ash">
                 Autorizado {formatMoney(order.totalCents)}
                 {order.shippingChargeCents ? ` · envío ${formatMoney(order.shippingChargeCents)}` : " · envío gratis"}
+                {(order.paymentFeeCents || 0) > 0
+                  ? ` · gestión ${formatMoney(order.paymentFeeCents || 0)}${order.paymentMethod ? ` (${order.paymentMethod})` : ""}`
+                  : ""}
               </p>
               <p className="mt-1 font-serif text-3xl">
                 A cobrar {charge.pending ? "—" : formatMoney(charge.captureCents)}
@@ -184,6 +187,7 @@ export default async function StudioOrderPage({
               <p className="font-serif text-3xl">
                 {order.status === "cancelled" ? "Anulado" : "Cobrado"} {formatMoney(order.totalCents)}
                 {order.totalCents > 0 ? (order.shippingChargeCents ? ` · envío ${formatMoney(order.shippingChargeCents)}` : " · envío gratis") : ""}
+                {(order.paymentFeeCents || 0) > 0 ? ` · gestión ${formatMoney(order.paymentFeeCents || 0)}` : ""}
               </p>
               {charge.reservedCents > 0 && (order.status === "confirmed" || order.status === "shipped") ? (
                 <p className="mt-2 text-sm leading-relaxed text-ash">

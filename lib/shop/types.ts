@@ -61,6 +61,9 @@ export type Order = {
   shippingChargeCents: number;
   ivaCents: number;
   totalCents: number;
+  /** Recargo de pasarela (Klarna, Sequra, Revolut Pay, PayPal). */
+  paymentFeeCents?: number;
+  paymentMethod?: string;
   status: OrderStatus;
   paymentMode: "stripe" | "local";
   stripePaymentIntentId: string;

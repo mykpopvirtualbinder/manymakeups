@@ -9,6 +9,16 @@ export const EXEMPT_INVOICE_NOTE =
 export const EXEMPT_CHECKOUT_NOTE =
   "Los envíos a Canarias, Ceuta o Melilla se facturan sin IVA, pero los posibles impuestos locales (IGIC/IPSI) y gastos aduaneros correrán a cargo del comprador en el momento de la entrega";
 
+/** Recargo de pasarela sobre el total (Klarna, Sequra, Revolut Pay, PayPal). */
+export const ALT_PAYMENT_FEE_RATE = 0.06;
+
+export const FEE_PAYMENT_METHODS = new Set([
+  "klarna",
+  "sequra",
+  "revolut_pay",
+  "paypal",
+]);
+
 export type Quote = {
   exempt: boolean;
   goodsGrossCents: number;
@@ -18,7 +28,30 @@ export type Quote = {
   ivaCents: number;
   totalCents: number;
   freeShipping: boolean;
+  /** Recargo de pasarela (Klarna, Sequra, Revolut Pay, PayPal). */
+  paymentFeeCents?: number;
+  paymentMethod?: string;
 };
+
+export function isFeePaymentMethod(method?: string | null) {
+  return Boolean(method && FEE_PAYMENT_METHODS.has(method));
+}
+
+export function paymentFeeCents(baseTotalCents: number, method?: string | null) {
+  if (baseTotalCents <= 0 || !isFeePaymentMethod(method)) return 0;
+  return Math.round(baseTotalCents * ALT_PAYMENT_FEE_RATE);
+}
+
+export function applyPaymentFee(quote: Quote, method?: string | null): Quote {
+  const base = quote.goodsChargeCents + quote.shippingChargeCents;
+  const fee = paymentFeeCents(base, method);
+  return {
+    ...quote,
+    paymentFeeCents: fee,
+    paymentMethod: method || "",
+    totalCents: base + fee,
+  };
+}
 
 /** Quita el 21 % de un precio con IVA incluido. */
 export function baseFromGross(grossCents: number) {

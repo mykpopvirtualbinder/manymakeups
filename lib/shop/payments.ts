@@ -26,9 +26,23 @@ export async function createHold(input: { amount: number; email: string; orderId
     capture_method: "manual",
     receipt_email: input.email,
     description: `Pedido ${input.number} Many Makeups`,
-    metadata: { orderId: input.orderId, orderNumber: input.number },
+    metadata: { orderId: input.orderId, orderNumber: input.number, paymentFeeCents: "0", paymentMethod: "" },
     automatic_payment_methods: { enabled: true },
     payment_method_configuration: "pmc_1UYnBSETChKQL24i00sBEea9",
+  });
+}
+
+export async function updateHoldAmount(
+  paymentIntentId: string,
+  amount: number,
+  meta: { paymentFeeCents: number; paymentMethod: string },
+) {
+  return stripeClient().paymentIntents.update(paymentIntentId, {
+    amount,
+    metadata: {
+      paymentFeeCents: String(meta.paymentFeeCents),
+      paymentMethod: meta.paymentMethod || "",
+    },
   });
 }
 
