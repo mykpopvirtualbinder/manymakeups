@@ -1,3 +1,4 @@
+import { PasswordField } from "@/app/components/PasswordField";
 import { PortalFrame, PortalNotice } from "@/app/components/portal/PortalFrame";
 import { getLocale, getPortalCopy, localePath } from "@/lib/i18n";
 import { getSession } from "@/lib/portal/session";
@@ -37,13 +38,7 @@ export default async function BrideLoginPage({
         </label>
         <label className="field-label">
           {t.password}
-          <input
-            className="field"
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-          />
+          <PasswordField name="password" required autoComplete="current-password" />
         </label>
         <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
           <button className="btn-atelier-solid btn-atelier w-full sm:w-auto" type="submit">

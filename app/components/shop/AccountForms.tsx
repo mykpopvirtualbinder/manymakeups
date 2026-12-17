@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { PasswordField } from "@/app/components/PasswordField";
 import { isExemptProvince } from "@/lib/shop/places";
 import type { PublicCustomer } from "@/lib/shop/types";
 import { AddressFields, emptyAddress, type AddressValue } from "./AddressFields";
@@ -77,7 +78,12 @@ export function AccountForms({ next }: { next: string }) {
         </label>
         <label className="field-label">
           Contraseña
-          <input className="field" name="password" type="password" required autoComplete={mode === "alta" ? "new-password" : "current-password"} minLength={mode === "alta" ? 10 : undefined} />
+          <PasswordField
+            name="password"
+            required
+            autoComplete={mode === "alta" ? "new-password" : "current-password"}
+            minLength={mode === "alta" ? 10 : undefined}
+          />
         </label>
         {mode === "alta" ? (
           <>

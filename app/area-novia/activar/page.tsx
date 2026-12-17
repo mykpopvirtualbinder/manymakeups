@@ -1,3 +1,4 @@
+import { PasswordField } from "@/app/components/PasswordField";
 import { PortalFrame, PortalNotice } from "@/app/components/portal/PortalFrame";
 import { getLocale, getPortalCopy, interpolate, localePath } from "@/lib/i18n";
 import { hashToken } from "@/lib/portal/crypto";
@@ -40,25 +41,11 @@ export default async function ActivatePage({
           <input type="hidden" name="token" value={token} />
           <label className="field-label">
             {t.password}
-            <input
-              className="field"
-              name="password"
-              type="password"
-              required
-              minLength={10}
-              autoComplete="new-password"
-            />
+            <PasswordField name="password" required minLength={10} autoComplete="new-password" />
           </label>
           <label className="field-label">
             {t.confirmPassword}
-            <input
-              className="field"
-              name="confirm"
-              type="password"
-              required
-              minLength={10}
-              autoComplete="new-password"
-            />
+            <PasswordField name="confirm" required minLength={10} autoComplete="new-password" />
           </label>
           <p className="text-sm text-ash">{t.activateRule}</p>
           <button className="btn-atelier-solid btn-atelier mt-2 self-start" type="submit">

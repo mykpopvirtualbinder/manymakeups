@@ -1,3 +1,4 @@
+import { PasswordField } from "@/app/components/PasswordField";
 import { PortalFrame, PortalNotice } from "@/app/components/portal/PortalFrame";
 import { getSession } from "@/lib/portal/session";
 import { redirect } from "next/navigation";
@@ -42,13 +43,7 @@ export default async function StudioLoginPage({
       <form action="/api/admin/login" method="post" className="flex max-w-md flex-col gap-4">
         <label className="field-label">
           Clave del estudio
-          <input
-            className="field"
-            name="password"
-            type="password"
-            required
-            autoComplete="current-password"
-          />
+          <PasswordField name="password" required autoComplete="current-password" />
         </label>
         <button className="btn-atelier-solid btn-atelier mt-2 self-start" type="submit">
           Entrar
