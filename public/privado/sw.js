@@ -13,6 +13,11 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  // No interceptar API ni POST/PUT/… (formularios del estudio); si no, Firefox puede acabar en 405.
+  if (url.pathname.startsWith("/api/") || event.request.method !== "GET") {
+    return;
+  }
   event.respondWith(
     fetch(event.request).catch(() =>
       caches.match(event.request).then((hit) => hit || Response.error()),

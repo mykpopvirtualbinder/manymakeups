@@ -133,6 +133,7 @@ export default async function StudioOrderPage({
                       name="stock"
                       value="yes"
                       type="submit"
+                      formMethod="post"
                     >
                       {stock === "yes" ? "Confirmado" : "Confirmar"}
                     </button>
@@ -141,6 +142,7 @@ export default async function StudioOrderPage({
                       name="stock"
                       value="no"
                       type="submit"
+                      formMethod="post"
                     >
                       {stock === "no" ? "Rechazado" : "Rechazar"}
                     </button>
@@ -149,6 +151,7 @@ export default async function StudioOrderPage({
                       name="stock"
                       value="reserved"
                       type="submit"
+                      formMethod="post"
                     >
                       {stock === "reserved" ? "Reservado" : "Reservar"}
                     </button>

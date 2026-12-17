@@ -3,6 +3,11 @@ import { requireShopStaff } from "@/lib/shop/access";
 import { ShopError, chargeReserved, confirmBizumPayment, confirmOrder, deleteOrder, refundOrder, releaseOrder, setLineStock, setOrderArchived, shipOrder, voidOrder } from "@/lib/shop/orders";
 import { deleteCustomers } from "@/lib/shop/store";
 
+/** Si el navegador llega aquí con GET (p. ej. tras un fallo del SW), vuelve a pedidos. */
+export async function GET(request: Request) {
+  return go(request, "/privado/tienda");
+}
+
 export async function POST(request: Request) {
   const admin = await requireShopStaff();
   if (!admin) return go(request, "/privado");
