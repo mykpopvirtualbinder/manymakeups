@@ -181,7 +181,7 @@ export function AddToHomeScreen() {
     <div
       role="dialog"
       aria-label={mode === "push" ? "Notificaciones" : "Añadir a la pantalla de inicio"}
-      className="fixed inset-x-3 bottom-[calc(4.8rem+env(safe-area-inset-bottom))] z-[80] mx-auto max-w-md rounded-sm border border-ink/15 bg-porcelain p-4 text-ink shadow-[0_16px_40px_rgba(26,22,19,0.14)] md:bottom-4"
+      className="fixed inset-x-3 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[80] mx-auto max-w-md rounded-sm border border-ink/15 bg-porcelain p-4 text-ink shadow-[0_16px_40px_rgba(26,22,19,0.14)] md:bottom-4"
     >
       <div className="flex items-start gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-sm border border-ink/10 bg-linen text-gilt" aria-hidden>

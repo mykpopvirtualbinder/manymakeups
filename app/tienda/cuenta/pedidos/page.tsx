@@ -28,7 +28,7 @@ export default async function OrdersPage() {
               <a className="font-serif text-2xl hover:text-gilt" href={`/tienda/pedido/${order.id}`}>
                 {order.number}
               </a>
-              <p className="mt-1 text-sm text-ash">{statusLabel(order.status)}</p>
+              <p className="mt-1 text-sm text-ash">{statusLabel(order.status, order)}</p>
             </div>
             <p className="font-serif text-2xl">{formatMoney(order.totalCents)}</p>
           </li>

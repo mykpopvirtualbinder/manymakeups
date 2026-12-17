@@ -135,6 +135,11 @@ async function sharedClient(auth: MailAuth): Promise<ImapFlow> {
       greetingTimeout: 12000,
       socketTimeout: 20000,
     });
+    // Evita Uncaught Exception / exit 129 en Vercel cuando Hostalia cierra o hace timeout fuera del request.
+    client.on("error", (err) => {
+      console.error("[hostalia-imap] socket", err instanceof Error ? err.message : err);
+      dropPool();
+    });
     await client.connect();
     pool = { client, user: auth.user, chain: Promise.resolve(), timer: null };
     return client;

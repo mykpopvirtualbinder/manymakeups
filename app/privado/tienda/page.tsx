@@ -84,7 +84,7 @@ function orderRow(order: Order): OrderRow {
     phone: order.phone,
     city: order.address.city,
     status: order.status,
-    statusText: statusLabel(order.status),
+    statusText: statusLabel(order.status, order),
     exempt: order.exempt,
     reserved,
     reservedLabel: reserved ? `reserva ${formatMoney(charge.reservedCents)}` : "",

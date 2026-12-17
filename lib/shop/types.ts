@@ -65,14 +65,20 @@ export type Order = {
   paymentFeeCents?: number;
   paymentMethod?: string;
   status: OrderStatus;
-  paymentMode: "stripe" | "local";
+  paymentMode: "stripe" | "local" | "bizum";
   stripePaymentIntentId: string;
   invoiceNumber: string;
   invoiceIssuedAt: string;
   creditNumber: string;
   creditIssuedAt: string;
   tracking: string;
+  /** Enlace público de seguimiento (opcional; si falta y es Correos se genera uno). */
+  trackingUrl?: string;
   carrier: string;
+  /** Bizum manual: momento en que el estudio confirma haber cobrado. */
+  paymentConfirmedAt?: string;
+  /** Pedido ya enviado a Eventae (solo tras cobro confirmado). */
+  eventaeSyncedAt?: string;
   createdAt: string;
   authorizedAt: string;
   confirmedAt: string;

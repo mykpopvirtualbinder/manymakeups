@@ -7,6 +7,12 @@ export async function SiteDock() {
   const t = getMessages(locale);
   const path = await getRequestPathname();
 
+  // Fuera del scope de la PWA del estudio (/privado/) iOS abre Safari.
+  // El dock público no debe aparecer ahí ni en el área novia.
+  if (path.startsWith("/privado") || path.startsWith("/area-novia")) {
+    return null;
+  }
+
   return (
     <MobileDock
       path={path}

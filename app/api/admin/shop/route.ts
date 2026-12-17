@@ -1,6 +1,6 @@
 import { go, requestOrigin } from "@/lib/portal/http";
 import { requireShopStaff } from "@/lib/shop/access";
-import { ShopError, chargeReserved, confirmOrder, deleteOrder, refundOrder, releaseOrder, setLineStock, setOrderArchived, shipOrder, voidOrder } from "@/lib/shop/orders";
+import { ShopError, chargeReserved, confirmBizumPayment, confirmOrder, deleteOrder, refundOrder, releaseOrder, setLineStock, setOrderArchived, shipOrder, voidOrder } from "@/lib/shop/orders";
 import { deleteCustomers } from "@/lib/shop/store";
 
 export async function POST(request: Request) {
@@ -41,6 +41,7 @@ export async function POST(request: Request) {
   }
   try {
     if (action === "confirm") await confirmOrder(id, origin);
+    else if (action === "confirm-bizum") await confirmBizumPayment(id, origin);
     else if (action === "stock") {
       const stock = String(form.get("stock") || "");
       const index = Number(form.get("index"));
@@ -54,7 +55,13 @@ export async function POST(request: Request) {
       if (result.url) return go(request, `${back}?ok=1&cobro=${encodeURIComponent(result.url)}`);
     } else if (action === "release") await releaseOrder(id, origin);
     else if (action === "ship") {
-      const sent = await shipOrder(id, String(form.get("tracking") || ""), String(form.get("carrier") || ""), origin);
+      const sent = await shipOrder(
+        id,
+        String(form.get("tracking") || ""),
+        String(form.get("carrier") || ""),
+        origin,
+        String(form.get("trackingUrl") || ""),
+      );
       if (!sent) return go(request, withQuery(back, "error", "Pedido enviado. No he podido mandar el correo a la clienta."));
     }
     else if (action === "refund") await refundOrder(id, origin);

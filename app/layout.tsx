@@ -129,8 +129,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <JsonLd />
           {skipIntro ? null : <IntroSplash />}
           {children}
-          <SiteDock />
-          <ScrollJump />
+          {skipIntro ? null : <SiteDock />}
+          {skipIntro ? null : <ScrollJump />}
         </I18nProvider>
         <Analytics />
       </body>

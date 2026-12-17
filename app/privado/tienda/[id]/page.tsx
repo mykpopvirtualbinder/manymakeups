@@ -2,6 +2,7 @@ import { PortalFrame, PortalNotice } from "@/app/components/portal/PortalFrame";
 import { StudioAside } from "@/app/components/portal/StudioAside";
 import { confirmedCharge, statusLabel } from "@/lib/shop/orders";
 import { EXEMPT_INVOICE_NOTE, formatMoney } from "@/lib/shop/quote";
+import { SHIP_CARRIERS, resolveTrackingUrl } from "@/lib/shop/mail";
 import { getOrder } from "@/lib/shop/store";
 import { ShopAdminNav } from "@/app/components/shop/ShopAdminNav";
 import { requireShopStaff } from "@/lib/shop/access";
@@ -33,6 +34,9 @@ export default async function StudioOrderPage({
   const charge = confirmedCharge(order);
   const note = chargeNote(charge);
   const open = order.status === "authorized" || order.status === "pending_payment";
+  const isBizum = order.paymentMode === "bizum";
+  const bizumPaid = Boolean(order.paymentConfirmedAt);
+  const canShip = order.status === "confirmed" && (!isBizum || bizumPaid);
 
   return (
     <PortalFrame
@@ -40,7 +44,7 @@ export default async function StudioOrderPage({
       studio
       wide
       kicker={order.number}
-      title={statusLabel(order.status)}
+      title={statusLabel(order.status, order)}
       aside={<StudioAside />}
     >
       <div data-portal-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-16">
@@ -88,6 +92,20 @@ export default async function StudioOrderPage({
             <p className="mt-2 text-sm leading-relaxed text-ink">
               {order.exempt ? "Factura obligatoria por aduana." : order.wantsInvoice ? "Ha pedido factura." : "No ha pedido factura."}
               {order.dni ? ` DNI ${order.dni}.` : " Sin DNI."}
+            </p>
+            <p className="mt-3 text-sm leading-relaxed text-ink">
+              Pago:{" "}
+              {isBizum
+                ? bizumPaid
+                  ? "Bizum confirmado."
+                  : order.status === "confirmed"
+                    ? "Bizum — pide la solicitud a la clienta y marca el check cuando entre."
+                    : "Bizum — primero confirma el stock; luego envías tú el Bizum."
+                : order.paymentMode === "local"
+                  ? "Local (prueba)."
+                  : order.paymentMethod
+                    ? `Pasarela (${order.paymentMethod}).`
+                    : "Tarjeta / pasarela."}
             </p>
           </section>
         </div>
@@ -198,25 +216,64 @@ export default async function StudioOrderPage({
           )}
         </div>
         <div className="mt-8 flex max-w-xl flex-col gap-6">
-          {order.status === "confirmed" ? (
+          {isBizum && order.status === "confirmed" && !bizumPaid ? (
+            <form action="/api/admin/shop" method="post" className="border border-gilt/40 bg-linen/60 p-4">
+              <input type="hidden" name="orderId" value={order.id} />
+              <input type="hidden" name="action" value="confirm-bizum" />
+              <p className="text-sm leading-relaxed text-ink">
+                Stock listo. Envía la solicitud de Bizum a {order.phone} por {formatMoney(order.totalCents)}. Cuando entre el pago, marca el check: eso lanza el pedido a Eventae y habilita el envío.
+              </p>
+              <label className="mt-4 flex items-start gap-3 text-sm normal-case tracking-normal text-ink">
+                <input type="checkbox" className="mt-1" name="bizumAck" value="1" required />
+                Confirmo que he recibido el Bizum
+              </label>
+              <button className="btn-atelier-solid btn-atelier mt-4" type="submit">
+                Confirmar pago Bizum
+              </button>
+            </form>
+          ) : null}
+          {isBizum && bizumPaid ? (
+            <p className="text-sm leading-relaxed text-ash">
+              Bizum confirmado{order.paymentConfirmedAt ? ` · ${new Date(order.paymentConfirmedAt).toLocaleString("es-ES")}` : ""}.
+              {order.eventaeSyncedAt ? " Pedido lanzado a Eventae." : " Sincronización con Eventae pendiente o sin puente configurado."}
+            </p>
+          ) : null}
+          {canShip ? (
             <form action="/api/admin/shop" method="post" className="flex flex-col gap-4">
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="action" value="ship" />
               <label className="field-label">
                 Mensajería
-                <select className="field" name="carrier" defaultValue={carrier}>
-                  <option>Correos</option>
-                  <option>Otra</option>
+                <select
+                  className="field"
+                  name="carrier"
+                  defaultValue={(SHIP_CARRIERS as readonly string[]).includes(carrier) ? carrier : "Correos"}
+                >
+                  {SHIP_CARRIERS.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
                 </select>
               </label>
               <label className="field-label">
                 Código de seguimiento
                 <input className="field" name="tracking" required />
               </label>
+              <label className="field-label">
+                Enlace de seguimiento
+                <input className="field" name="trackingUrl" type="url" inputMode="url" placeholder="https://…" />
+              </label>
+              <p className="text-sm leading-relaxed text-ash">
+                Al guardar se envía un correo a la clienta con la compañía, el código y este enlace. Si es Correos y dejas el enlace vacío, se usa el localizador de Correos.
+              </p>
               <button className="btn-atelier-solid btn-atelier self-start" type="submit">
                 Marcar enviado
               </button>
             </form>
+          ) : null}
+          {order.status === "confirmed" && isBizum && !bizumPaid ? (
+            <p className="text-sm leading-relaxed text-ash">El envío se desbloquea cuando marques el pago Bizum.</p>
           ) : null}
           {order.status === "confirmed" || order.status === "shipped" ? (
             <form action="/api/admin/shop" method="post">
@@ -239,9 +296,18 @@ export default async function StudioOrderPage({
               </a>
             ) : null}
             {order.tracking ? (
-              <span>
-                {order.carrier} {order.tracking}
-              </span>
+              (() => {
+                const trackHref = resolveTrackingUrl(order.carrier || "Correos", order.tracking, order.trackingUrl);
+                return trackHref ? (
+                  <a className="underline" href={trackHref} target="_blank" rel="noreferrer">
+                    {order.carrier || "Envío"} · {order.tracking}
+                  </a>
+                ) : (
+                  <span>
+                    {order.carrier} {order.tracking}
+                  </span>
+                );
+              })()
             ) : null}
           </div>
         </div>
@@ -257,10 +323,16 @@ export default async function StudioOrderPage({
               <input type="hidden" name="action" value="confirm" />
               <button className="btn-atelier-solid btn-atelier w-full" type="submit">
                 {charge.pending
-                  ? "Finalizar pedido y cobrar"
-                  : charge.captureCents > 0
-                    ? `Cobrar ${formatMoney(charge.captureCents)}`
-                    : "Dejar reservado sin cobrar ahora"}
+                  ? isBizum
+                    ? "Finalizar pedido"
+                    : "Finalizar pedido y cobrar"
+                  : isBizum
+                    ? charge.captureCents > 0
+                      ? `Finalizar y pedir Bizum de ${formatMoney(charge.captureCents)}`
+                      : "Dejar reservado sin Bizum ahora"
+                    : charge.captureCents > 0
+                      ? `Cobrar ${formatMoney(charge.captureCents)}`
+                      : "Dejar reservado sin cobrar ahora"}
               </button>
             </form>
             <form action="/api/admin/shop" method="post">

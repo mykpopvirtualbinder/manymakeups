@@ -1,6 +1,7 @@
 import { ClearCart } from "@/app/components/shop/ClearCart";
 import { ShopFrame } from "@/app/components/shop/ShopFrame";
 import { confirmedCharge, statusLabel, syncOrder } from "@/lib/shop/orders";
+import { resolveTrackingUrl } from "@/lib/shop/mail";
 import { EXEMPT_CHECKOUT_NOTE, EXEMPT_INVOICE_NOTE, formatMoney } from "@/lib/shop/quote";
 import { getShopCustomer } from "@/lib/shop/session";
 import { getOrder } from "@/lib/shop/store";
@@ -34,16 +35,35 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
   const payable = open && !charge.pending ? charge.captureCents : order.totalCents;
 
   return (
-    <ShopFrame kicker="Pedido" title={order.number} lead={statusLabel(order.status)}>
+    <ShopFrame kicker="Pedido" title={order.number} lead={statusLabel(order.status, order)}>
       <ClearCart when={kept} />
       <div className="max-w-2xl space-y-4 text-sm leading-relaxed text-ash">
         {order.paymentMode === "local" && order.status === "authorized" ? (
           <p>Reserva de prueba en local. No se ha cargado ninguna tarjeta.</p>
         ) : null}
-        {order.status === "authorized" ? (
+        {order.paymentMode === "bizum" && order.status === "authorized" ? (
+          <p>
+            Pedido con Bizum. Estoy revisando el stock; cuando esté listo te enviaré la solicitud de Bizum al {order.phone}. Todavía no
+            hay cobro.
+          </p>
+        ) : null}
+        {order.paymentMode !== "bizum" && order.status === "authorized" ? (
           <p>El importe queda apartado hasta que confirme el stock. Si no hay, anulo la reserva y no se cobra.</p>
         ) : null}
-        {order.status === "confirmed" ? (
+        {order.paymentMode === "bizum" && order.status === "confirmed" && !order.paymentConfirmedAt ? (
+          <p>
+            Stock confirmado. Te envío la solicitud de Bizum; cuando la aceptes, preparo el envío
+            {charge.reservedCents > 0 ? ". Lo reservado se cobra con otro Bizum cuando haya stock" : ""}.
+          </p>
+        ) : null}
+        {order.paymentMode === "bizum" && order.status === "confirmed" && order.paymentConfirmedAt ? (
+          <p>
+            {charge.reservedCents > 0
+              ? "Bizum recibido. Lo reservado se cobra cuando haya stock. Preparo el envío de lo confirmado."
+              : "Bizum recibido. Preparo el envío y te aviso con el seguimiento."}
+          </p>
+        ) : null}
+        {order.paymentMode !== "bizum" && order.status === "confirmed" ? (
           <p>
             {charge.reservedCents > 0
               ? "Lo confirmado ya está cobrado. Lo reservado se cobra cuando haya stock."
@@ -52,7 +72,18 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
         ) : null}
         {order.status === "shipped" ? (
           <p>
-            Enviado{order.carrier ? ` con ${order.carrier}` : ""}. Seguimiento: {order.tracking}.
+            Enviado{order.carrier ? ` con ${order.carrier}` : ""}. Seguimiento:{" "}
+            {(() => {
+              const href = resolveTrackingUrl(order.carrier || "Correos", order.tracking, order.trackingUrl);
+              return href ? (
+                <a className="underline" href={href} target="_blank" rel="noreferrer">
+                  {order.tracking}
+                </a>
+              ) : (
+                order.tracking
+              );
+            })()}
+            .
           </p>
         ) : null}
         {order.status === "cancelled" ? <p>Pedido anulado. No se ha cobrado.</p> : null}

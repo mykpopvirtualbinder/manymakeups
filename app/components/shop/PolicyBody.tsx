@@ -1,5 +1,6 @@
 import { site } from "@/lib/site";
-import { localePath, type Locale } from "@/lib/i18n";
+import type { Locale } from "@/lib/i18n/config";
+import { localePath } from "@/lib/i18n/path";
 import type { PolicyDoc } from "@/lib/shop/policy-types";
 
 const email = "info@manymakeups.com";

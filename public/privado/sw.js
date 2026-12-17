@@ -4,7 +4,12 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil(
+    (async () => {
+      await self.clients.claim();
+      await refreshBadge();
+    })(),
+  );
 });
 
 self.addEventListener("fetch", (event) => {
@@ -15,17 +20,27 @@ self.addEventListener("fetch", (event) => {
   );
 });
 
+function badgeApis() {
+  const setBadge =
+    self.registration.setAppBadge?.bind(self.registration) ||
+    self.navigator?.setAppBadge?.bind(self.navigator) ||
+    null;
+  const clearBadge =
+    self.registration.clearAppBadge?.bind(self.registration) ||
+    self.navigator?.clearAppBadge?.bind(self.navigator) ||
+    null;
+  return { setBadge, clearBadge };
+}
+
+/** Solo número > 0 o limpiar. Nunca setAppBadge() sin args (deja marca pegada). */
 async function applyBadge(count) {
   try {
-    if (typeof count === "number" && count > 0 && self.registration.setAppBadge) {
-      await self.registration.setAppBadge(Math.min(99, Math.floor(count)));
+    const { setBadge, clearBadge } = badgeApis();
+    if (typeof count === "number" && count > 0 && setBadge) {
+      await setBadge(Math.min(99, Math.floor(count)));
       return;
     }
-    if (typeof count === "number" && count <= 0 && self.registration.clearAppBadge) {
-      await self.registration.clearAppBadge();
-      return;
-    }
-    if (self.registration.setAppBadge) await self.registration.setAppBadge();
+    if (clearBadge) await clearBadge();
   } catch {
     /* ignore */
   }
@@ -39,13 +54,27 @@ async function refreshBadge(hint) {
   try {
     const res = await fetch("/api/admin/push/badge", { credentials: "include", cache: "no-store" });
     if (!res.ok) {
-      await applyBadge();
+      // No inventar marca indefinida si falla la sesión/red.
       return;
     }
     const json = await res.json();
     await applyBadge(Number(json.count) || 0);
   } catch {
-    await applyBadge();
+    /* dejar el valor anterior; no setAppBadge() a ciegas */
+  }
+}
+
+async function dismissTrayNotifications() {
+  try {
+    const list = await self.registration.getNotifications({ includeTriggered: true });
+    await Promise.all((list || []).map((note) => note.close()));
+  } catch {
+    try {
+      const list = await self.registration.getNotifications();
+      await Promise.all((list || []).map((note) => note.close()));
+    } catch {
+      /* ignore */
+    }
   }
 }
 
@@ -91,18 +120,39 @@ self.addEventListener("notificationclick", (event) => {
   const target = String(event.notification.data?.url || "/privado/avisos");
   const href = new URL(target, self.location.origin).href;
   event.waitUntil(
-    Promise.all([
-      refreshBadge(),
-      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-        for (const client of clients) {
-          if ("focus" in client && client.url.startsWith(self.location.origin)) {
-            client.navigate?.(href);
-            return client.focus();
-          }
+    (async () => {
+      await dismissTrayNotifications();
+      await refreshBadge();
+      const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const client of clients) {
+        if ("focus" in client && client.url.startsWith(self.location.origin)) {
+          client.navigate?.(href);
+          return client.focus();
         }
-        if (self.clients.openWindow) return self.clients.openWindow(href);
-        return undefined;
-      }),
-    ]),
+      }
+      if (self.clients.openWindow) return self.clients.openWindow(href);
+      return undefined;
+    })(),
   );
+});
+
+self.addEventListener("notificationclose", (event) => {
+  event.waitUntil(refreshBadge());
+});
+
+self.addEventListener("message", (event) => {
+  const type = event.data && event.data.type;
+  if (type === "sync-app-badge") {
+    const hint = typeof event.data.count === "number" ? event.data.count : undefined;
+    event.waitUntil(refreshBadge(hint));
+  } else if (type === "app-visible") {
+    event.waitUntil(
+      (async () => {
+        await dismissTrayNotifications();
+        await refreshBadge();
+      })(),
+    );
+  } else if (type === "clear-app-badge") {
+    event.waitUntil(applyBadge(0));
+  }
 });

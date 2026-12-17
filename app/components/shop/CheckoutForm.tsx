@@ -8,14 +8,15 @@ import { EXEMPT_CHECKOUT_NOTE, quoteOrder } from "@/lib/shop/quote";
 import type { PublicCustomer } from "@/lib/shop/types";
 import { AddressFields, type AddressValue } from "./AddressFields";
 import { PayBox } from "./PayBox";
+import { PolicyReaderModal } from "./PolicyReaderModal";
 import { QuoteList } from "./QuoteList";
 import { readCart, writeCart, type CartLine } from "./cart-store";
 import { allPoliciesRead, onPolicyAck, readPolicyAck, type PolicyKey } from "./policy-ack";
 
-const POLICY_LINKS: Array<{ key: PolicyKey; href: string; label: string }> = [
-  { key: "sale", href: "/condiciones-de-venta", label: "condiciones de venta" },
-  { key: "shipping", href: "/envios", label: "envíos" },
-  { key: "returns", href: "/devoluciones", label: "devoluciones" },
+const POLICY_LINKS: Array<{ key: PolicyKey; label: string }> = [
+  { key: "sale", label: "condiciones de venta" },
+  { key: "shipping", label: "envíos" },
+  { key: "returns", label: "devoluciones" },
 ];
 
 export function CheckoutForm({ customer, local }: { customer: PublicCustomer; local: boolean }) {
@@ -30,8 +31,11 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
   const [wantsInvoice, setWantsInvoice] = useState(false);
   const [accepted, setAccepted] = useState(false);
   const [policies, setPolicies] = useState({ sale: false, shipping: false, returns: false });
+  const [readerOpen, setReaderOpen] = useState(false);
+  const [readerStart, setReaderStart] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [paymentChoice, setPaymentChoice] = useState<"stripe" | "bizum">("stripe");
   const [lines, setLines] = useState<CartLine[] | null>(null);
   const [payment, setPayment] = useState<{
     clientSecret: string;
@@ -75,7 +79,7 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!policiesReady) {
-      setError("Abre y lee las condiciones de venta, los envíos y las devoluciones antes de continuar.");
+      setError("Lee las condiciones de venta, los envíos y las devoluciones antes de continuar.");
       return;
     }
     if (!accepted) {
@@ -88,10 +92,18 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
     }
     setBusy(true);
     setError("");
+    const choice = local ? "stripe" : paymentChoice;
     const response = await fetch("/api/shop/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...address, dni, wantsInvoice: invoice, accepted: true, lines }),
+      body: JSON.stringify({
+        ...address,
+        dni,
+        wantsInvoice: invoice,
+        accepted: true,
+        lines,
+        paymentChoice: choice === "bizum" ? "bizum" : "stripe",
+      }),
     });
     const data = (await response.json().catch(() => null)) as {
       error?: string;
@@ -106,7 +118,7 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
       setError(data?.error || "No he podido preparar el pedido.");
       return;
     }
-    if (data.mode === "local") {
+    if (data.mode === "local" || data.mode === "bizum") {
       window.location.href = `/tienda/pedido/${data.orderId}`;
       return;
     }
@@ -176,15 +188,19 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
               {POLICY_LINKS.map((item, index) => (
                 <span key={item.key}>
                   {index === 1 ? ", los " : index === 2 ? " y las " : ""}
-                  <a
+                  <button
+                    type="button"
                     className={`underline ${policies[item.key] ? "text-ink" : "text-gilt"}`}
-                    href={item.href}
-                    target="_blank"
-                    rel="noreferrer"
+                    onClick={() => {
+                      const firstUnread = POLICY_LINKS.findIndex((entry) => !policies[entry.key]);
+                      const clicked = POLICY_LINKS.findIndex((entry) => entry.key === item.key);
+                      setReaderStart(firstUnread >= 0 ? firstUnread : Math.max(0, clicked));
+                      setReaderOpen(true);
+                    }}
                   >
                     {item.label}
                     {policies[item.key] ? " ✓" : ""}
-                  </a>
+                  </button>
                 </span>
               ))}
               .
@@ -192,23 +208,58 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
           </label>
           {!policiesReady ? (
             <p className="text-sm leading-relaxed text-ash">
-              Abre cada enlace, léelo unos segundos y vuelve aquí. El cheque se activará cuando las tres estén leídas.
+              Pulsa un enlace, lee cada documento con Siguiente y Finalizar. El cheque se activará al terminar los tres.
             </p>
           ) : null}
         </div>
+        {!local ? (
+          <fieldset className="space-y-3">
+            <legend className="text-[0.68rem] uppercase tracking-[0.18em] text-ash">Forma de pago</legend>
+            <label className="flex items-start gap-3 text-sm normal-case tracking-normal text-ink">
+              <input
+                type="radio"
+                className="mt-1"
+                name="paymentChoice"
+                checked={paymentChoice === "stripe"}
+                onChange={() => setPaymentChoice("stripe")}
+              />
+              <span>
+                Tarjeta, Klarna, Sequra, Revolut Pay o PayPal
+                <span className="mt-1 block text-ash">Se reserva el importe; no se cobra hasta confirmar el stock.</span>
+              </span>
+            </label>
+            <label className="flex items-start gap-3 text-sm normal-case tracking-normal text-ink">
+              <input
+                type="radio"
+                className="mt-1"
+                name="paymentChoice"
+                checked={paymentChoice === "bizum"}
+                onChange={() => setPaymentChoice("bizum")}
+              />
+              <span>
+                Bizum
+                <span className="mt-1 block text-ash">
+                  Confirmo el stock y te envío yo la solicitud de Bizum al teléfono de tu cuenta. Hasta entonces no hay cobro.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+        ) : null}
         {error ? <p className="text-sm text-ink">{error}</p> : null}
         <button className="btn-atelier-solid btn-atelier self-start" type="submit" disabled={busy || !policiesReady || !accepted}>
-          {busy ? "Preparando…" : local ? "Reservar pedido" : "Continuar al pago"}
+          {busy
+            ? "Preparando…"
+            : local
+              ? "Reservar pedido"
+              : paymentChoice === "bizum"
+                ? "Hacer pedido con Bizum"
+                : "Continuar al pago"}
         </button>
         {local ? (
           <p className="text-sm leading-relaxed text-ash">
             Estamos en local: el pedido se anota como reservado y no se carga ninguna tarjeta. Cuando la pasarela esté conectada, este paso retendrá el importe sin cobrarlo hasta confirmar el stock.
           </p>
-        ) : (
-          <p className="text-sm leading-relaxed text-ash">
-            En la ventana de pago se reserva el importe. No se cobra hasta que confirme que hay stock.
-          </p>
-        )}
+        ) : null}
       </div>
       <aside className="h-fit border border-ink/10 p-5">
         <ul className="mb-5 space-y-4 border-b border-ink/10 pb-5">
@@ -253,6 +304,7 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
         </ul>
         <QuoteList quote={quote} />
       </aside>
+      <PolicyReaderModal open={readerOpen} startAt={readerStart} onClose={() => setReaderOpen(false)} />
     </form>
   );
 }

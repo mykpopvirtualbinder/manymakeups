@@ -1,5 +1,6 @@
 import { getProduct, productName } from "./catalog";
 import { getColor } from "./colors";
+import { syncOrderToEventae, syncRefundToEventae, paymentSettled } from "./eventae-sync";
 import { mailOrder } from "./mail";
 import { captureHold, createHold, createReserveCheckout, paymentMode, readHold, refundHold, releaseHold, stripeClient, updateHoldAmount } from "./payments";
 import { isExemptProvince } from "./places";
@@ -22,6 +23,8 @@ export type CheckoutInput = {
   province: string;
   dni: string;
   wantsInvoice: boolean;
+  /** stripe (pasarela) o bizum (solicitud manual desde el estudio). */
+  paymentChoice?: "stripe" | "bizum";
 };
 
 function stamp() {
@@ -54,7 +57,8 @@ function rememberAddress(customer: Customer, order: Order) {
 }
 
 export async function placeOrder(customer: Customer, input: CheckoutInput, origin: string) {
-  const mode = paymentMode();
+  const preferBizum = input.paymentChoice === "bizum";
+  const mode = preferBizum ? "bizum" : paymentMode();
   if (mode === "unavailable") {
     throw new ShopError("El pago no está disponible hasta conectar la pasarela.");
   }
@@ -142,6 +146,7 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
   }
 
   const createdAt = stamp();
+  const payMode = mode === "bizum" ? "bizum" : mode === "local" ? "local" : "stripe";
   const order: Order = {
     id: freshId(),
     number: "",
@@ -162,18 +167,21 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
     ivaCents: quote.ivaCents,
     totalCents: quote.totalCents,
     paymentFeeCents: 0,
-    paymentMethod: "",
-    status: mode === "local" ? "authorized" : "pending_payment",
-    paymentMode: mode === "local" ? "local" : "stripe",
+    paymentMethod: payMode === "bizum" ? "bizum" : "",
+    status: payMode === "stripe" ? "pending_payment" : "authorized",
+    paymentMode: payMode,
     stripePaymentIntentId: "",
     invoiceNumber: "",
     invoiceIssuedAt: "",
     creditNumber: "",
     creditIssuedAt: "",
     tracking: "",
+    trackingUrl: "",
     carrier: "",
+    paymentConfirmedAt: "",
+    eventaeSyncedAt: "",
     createdAt,
-    authorizedAt: mode === "local" ? createdAt : "",
+    authorizedAt: payMode === "stripe" ? "" : createdAt,
     confirmedAt: "",
     shippedAt: "",
     cancelledAt: "",
@@ -187,7 +195,7 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
   });
 
   let clientSecret: string | null = null;
-  if (mode === "stripe") {
+  if (payMode === "stripe") {
     const intent = await createHold({
       amount: order.totalCents,
       email: order.email,
@@ -203,7 +211,10 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
     db.orders.push(order);
   });
   await rememberAddress(customer, order);
-  if (order.status === "authorized") await mailOrder(order, "authorized", origin);
+  if (order.status === "authorized") {
+    const mailed = await mailOrder(order, "authorized", origin);
+    if (!mailed) console.error("[shop-mail] no se envió el aviso de pedido autorizado", order.number);
+  }
   return { order, clientSecret };
 }
 
@@ -395,7 +406,10 @@ export async function confirmOrder(id: string, origin: string) {
       totalCents: 0,
     });
     if (!parked || parked.status !== "confirmed") throw new ShopError("No he podido dejar el pedido reservado.");
-    return parked;
+    if (parked.paymentMode !== "bizum") {
+      await markPaymentConfirmedAndSync(parked.id, origin, false);
+    }
+    return (await getOrder(parked.id)) || parked;
   }
   if (!charge.quote) throw new ShopError("Ningún artículo está confirmado. Anula el pedido para no cobrar.");
   if (order.paymentMode === "stripe") {
@@ -408,6 +422,7 @@ export async function confirmOrder(id: string, origin: string) {
       throw new ShopError("El banco no ha dejado cobrar la reserva. Si han pasado unos 7 días, la retención caduca y hay que repetir el pedido.");
     }
   }
+  // Bizum: se finaliza el stock sin cobrar; el Bizum lo pides tú a mano y luego marcas el check.
   const confirmed = await markConfirmed(
     id,
     origin,
@@ -425,7 +440,45 @@ export async function confirmOrder(id: string, origin: string) {
       : undefined,
   );
   if (!confirmed || confirmed.status !== "confirmed") throw new ShopError("No he podido confirmar el pedido.");
-  return confirmed;
+  if (confirmed.paymentMode !== "bizum") {
+    await markPaymentConfirmedAndSync(confirmed.id, origin, false);
+  }
+  return (await getOrder(confirmed.id)) || confirmed;
+}
+
+async function markPaymentConfirmedAndSync(id: string, origin: string, notify: boolean) {
+  let changed = false;
+  const order = await patchOrder(id, (current) => {
+    if (current.paymentConfirmedAt) return;
+    current.paymentConfirmedAt = stamp();
+    changed = true;
+  });
+  if (!order) return null;
+  if (changed && notify) await mailOrder(order, "confirmed", mailOrigin(origin));
+  if (paymentSettled(order) && !order.eventaeSyncedAt) {
+    const sync = await syncOrderToEventae(order);
+    if (sync.ok) {
+      await patchOrder(id, (current) => {
+        if (!current.eventaeSyncedAt) current.eventaeSyncedAt = stamp();
+      });
+    }
+  }
+  return order;
+}
+
+/** Marca el Bizum como cobrado y solo entonces lanza el pedido a Eventae. */
+export async function confirmBizumPayment(id: string, origin: string) {
+  const existing = await getOrder(id);
+  if (!existing || existing.paymentMode !== "bizum") {
+    throw new ShopError("Este pedido no es de Bizum.");
+  }
+  if (existing.status !== "confirmed" && existing.status !== "shipped") {
+    throw new ShopError("Primero finaliza el pedido (stock) y luego confirma el pago Bizum.");
+  }
+  if (existing.paymentConfirmedAt) return existing;
+  const saved = await markPaymentConfirmedAndSync(id, origin, true);
+  if (!saved) throw new ShopError("No he podido confirmar el pago Bizum.");
+  return (await getOrder(id)) || saved;
 }
 
 function applyReservedPayment(order: Order, index: number, paymentIntentId = "") {
@@ -454,7 +507,7 @@ export async function chargeReserved(id: string, index: number, origin: string) 
   }
   const line = order.lines[index];
   if (!line || line.stock !== "reserved") throw new ShopError("Ese artículo no está reservado.");
-  if (order.paymentMode === "local") {
+  if (order.paymentMode === "local" || order.paymentMode === "bizum") {
     const saved = await patchOrder(id, (current) => {
       applyReservedPayment(current, index);
     });
@@ -513,14 +566,41 @@ export async function releaseOrder(id: string, origin: string) {
   return cancelled;
 }
 
-export async function shipOrder(id: string, tracking: string, carrier: string, origin: string) {
+function cleanTrackingUrl(value: string) {
+  const raw = value.trim().slice(0, 500);
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+    return parsed.toString();
+  } catch {
+    return "";
+  }
+}
+
+export async function shipOrder(
+  id: string,
+  tracking: string,
+  carrier: string,
+  origin: string,
+  trackingUrl = "",
+) {
+  const existing = await getOrder(id);
+  if (!existing || existing.status !== "confirmed") {
+    throw new ShopError("Solo se puede enviar un pedido ya cobrado.");
+  }
+  if (existing.paymentMode === "bizum" && !existing.paymentConfirmedAt) {
+    throw new ShopError("Confirma primero el pago Bizum antes de marcar el envío.");
+  }
   const code = tracking.trim().slice(0, 80);
   const name = carrier.trim().slice(0, 40);
+  const link = cleanTrackingUrl(trackingUrl);
   if (!code) throw new ShopError("Escribe el código de seguimiento.");
   let changed = false;
   const order = await patchOrder(id, (current) => {
     if (current.status !== "confirmed") return;
     current.tracking = code;
+    current.trackingUrl = link;
     current.carrier = name || "Correos";
     current.status = "shipped";
     current.shippedAt = stamp();
@@ -555,6 +635,11 @@ export async function refundOrder(id: string, origin: string) {
   });
   if (!changed || !order) throw new ShopError("No he podido reembolsar el pedido.");
   await mailOrder(order, "refunded", origin);
+  try {
+    await syncRefundToEventae(order);
+  } catch (err) {
+    console.error("[eventae-sync] refund notify", order.number, err);
+  }
   return order;
 }
 
@@ -599,7 +684,12 @@ export async function applyStripeEvent(paymentIntentId: string, status: string) 
   if (status === "succeeded") await markConfirmed(order.id, undefined, order.status !== "confirmed");
 }
 
-export function statusLabel(status: OrderStatus) {
+export function statusLabel(status: OrderStatus, order?: Order) {
+  if (order?.paymentMode === "bizum") {
+    if (status === "authorized") return "Bizum · stock por revisar";
+    if (status === "confirmed" && !order.paymentConfirmedAt) return "Bizum · pago pendiente";
+    if (status === "confirmed") return "Bizum cobrado, por enviar";
+  }
   const labels: Record<OrderStatus, string> = {
     pending_payment: "Pendiente de reserva",
     authorized: "Reservado, sin cobrar",

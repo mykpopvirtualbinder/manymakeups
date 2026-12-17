@@ -5,7 +5,7 @@ import { cleanUrl, messageToPlain } from "@/lib/portal/mail-text";
 
 type DeskKey = MailboxKey | "binder" | "hotmail" | "kora";
 const ACCOUNTS = [...MAILBOXES, BINDER_MAILBOX, HOTMAIL_MAILBOX, KORA_MAILBOX];
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 
 type MailSummary = {
   id: string;
@@ -201,7 +201,40 @@ function Icon({ name }: { name: string }) {
   if (name === "filter") {
     return <svg {...common}><path d="M4 6h16" /><path d="M7 12h10" /><path d="M10 18h4" /></svg>;
   }
+  if (name === "panel") {
+    return <svg {...common}><rect x="3" y="4" width="18" height="16" rx="1" /><path d="M9 4v16" /></svg>;
+  }
+  if (name === "chevron") {
+    return <svg {...common}><path d="m8 10 4 4 4-4" /></svg>;
+  }
   return <svg {...common}><path d="M15 18H5V6h10" /><path d="m12 9 4 3-4 3" /></svg>;
+}
+
+const LAYOUT_KEY = "mm-mail-layout-v1";
+
+type MailLayoutPrefs = {
+  navHidden?: boolean;
+  navWidth?: number;
+  listPct?: number;
+  collapsed?: Record<string, boolean>;
+};
+
+function readLayoutPrefs(): MailLayoutPrefs {
+  if (typeof window === "undefined") return {};
+  try {
+    return JSON.parse(window.localStorage.getItem(LAYOUT_KEY) || "{}") as MailLayoutPrefs;
+  } catch {
+    return {};
+  }
+}
+
+function writeLayoutPrefs(next: MailLayoutPrefs) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(next));
+  } catch {
+    /* ignore */
+  }
 }
 
 function Tool({ label, onClick, onMouseDown, disabled, active, children }: { label: string; onClick?: () => void; onMouseDown?: () => void; disabled?: boolean; active?: boolean; children: React.ReactNode }) {
@@ -395,7 +428,14 @@ export function MailDesk() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [traysOpen, setTraysOpen] = useState(false);
   const [readFilter, setReadFilter] = useState<"all" | "unread" | "read">("all");
+  const [navHidden, setNavHidden] = useState(false);
+  const [navWidth, setNavWidth] = useState(272);
+  const [listPct, setListPct] = useState(32);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [focusOpen, setFocusOpen] = useState(false);
+  const [prefsReady, setPrefsReady] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const readerRef = useRef<HTMLDivElement>(null);
   const composeRef = useRef(compose);
   const filesRef = useRef(files);
   const sendingRef = useRef(false);
@@ -418,6 +458,42 @@ export function MailDesk() {
   useEffect(() => {
     if (searchOpen) searchRef.current?.focus();
   }, [searchOpen]);
+
+  useEffect(() => {
+    const prefs = readLayoutPrefs();
+    if (typeof prefs.navHidden === "boolean") setNavHidden(prefs.navHidden);
+    if (typeof prefs.navWidth === "number") setNavWidth(Math.min(420, Math.max(180, prefs.navWidth)));
+    if (typeof prefs.listPct === "number") setListPct(Math.min(70, Math.max(18, prefs.listPct)));
+    if (prefs.collapsed) setCollapsed(prefs.collapsed);
+    setPrefsReady(true);
+  }, []);
+
+  useEffect(() => {
+    if (!prefsReady) return;
+    writeLayoutPrefs({ navHidden, navWidth, listPct, collapsed });
+  }, [prefsReady, navHidden, navWidth, listPct, collapsed]);
+
+  useEffect(() => {
+    if (!selected) setFocusOpen(false);
+  }, [selected]);
+
+  useEffect(() => {
+    if (compose) setFocusOpen(false);
+  }, [compose]);
+
+  useEffect(() => {
+    if (!focusOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setFocusOpen(false);
+    }
+    window.addEventListener("keydown", onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [focusOpen]);
 
   const load = useCallback(async (next = place) => {
     setError("");
@@ -1070,131 +1146,308 @@ export function MailDesk() {
   });
   const allPicked = shown.length > 0 && shown.every((item) => picked.includes(item.id));
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-ink/10 bg-porcelain md:grid md:grid-cols-[17rem_minmax(0,1fr)]">
-      <aside className="hidden min-h-0 flex-col overflow-y-auto border-ink/10 bg-porcelain md:flex md:border-r">
-        <div className="flex items-center gap-1 px-3 py-3">
-          <Tool label="Mensaje nuevo" onClick={() => startCompose("new")}>
-            <Icon name="compose" />
+  function toggleGroup(key: string) {
+    setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  function beginNavResize(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = navWidth;
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    function onMove(move: PointerEvent) {
+      setNavWidth(Math.min(420, Math.max(180, startWidth + (move.clientX - startX))));
+    }
+    function onUp(up: PointerEvent) {
+      target.releasePointerCapture(up.pointerId);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  function beginListResize(event: ReactPointerEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const box = readerRef.current;
+    if (!box) return;
+    const rect = box.getBoundingClientRect();
+    const target = event.currentTarget;
+    target.setPointerCapture(event.pointerId);
+    function onMove(move: PointerEvent) {
+      const pct = ((move.clientY - rect.top) / rect.height) * 100;
+      setListPct(Math.min(70, Math.max(18, pct)));
+    }
+    function onUp(up: PointerEvent) {
+      target.releasePointerCapture(up.pointerId);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  async function openFocused(id: string) {
+    if (place.folder === "drafts") {
+      await openDraft(id);
+      return;
+    }
+    await openMessage(id);
+    setFocusOpen(true);
+  }
+
+  function readerToolbar(message: MailMessage, opts?: { showBack?: boolean; showClose?: boolean }) {
+    return (
+      <div className="flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-ink/10 px-2 py-2">
+        {opts?.showBack ? (
+          <span className="md:hidden">
+            <Tool label="Volver" onClick={() => setSelected(null)}>
+              <Icon name="back" />
+            </Tool>
+          </span>
+        ) : null}
+        {opts?.showClose ? (
+          <Tool label="Cerrar" onClick={() => setFocusOpen(false)}>
+            <Icon name="close" />
           </Tool>
-        </div>
-        <div className="grid gap-2 px-2 pb-4">
-          <section>
-            <p className="flex items-center justify-between gap-2 px-2 py-1">
-              <span className="truncate text-[0.72rem] uppercase tracking-[0.16em] text-ash">Todas</span>
-              {totalUnread ? <span className="font-bold tabular-nums text-sm text-ink">{totalUnread}</span> : null}
-            </p>
-            <div className="mt-1 grid">
-              <button
-                type="button"
-                onClick={() => openView({ id: "global-inbox" })}
-                className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "global-inbox" ? "bg-ink/10" : "hover:bg-ink/5"}`}
+        ) : null}
+        <Tool label="Responder" onClick={() => startCompose("reply")}><Icon name="reply" /></Tool>
+        <Tool label="Responder a todos" onClick={() => startCompose("reply-all")}><Icon name="reply-all" /></Tool>
+        <Tool label="Reenviar" onClick={() => startCompose("forward")}><Icon name="forward" /></Tool>
+        <Tool
+          label={place.folder === "archive" ? "Mover a entrada" : "Archivar"}
+          onClick={() => void post("move", [message.id], { destination: place.folder === "archive" ? "inbox" : "archive" })}
+        >
+          <Icon name={place.folder === "archive" ? "inbox" : "archive"} />
+        </Tool>
+        <Tool
+          label={place.folder === "junk" ? "Mover a entrada" : "No deseados"}
+          onClick={() => void post("move", [message.id], { destination: place.folder === "junk" ? "inbox" : "junk" })}
+        >
+          <Icon name={place.folder === "junk" ? "inbox" : "junk"} />
+        </Tool>
+        <Tool label={place.folder === "trash" ? "Borrar" : "Papelera"} onClick={() => void post("delete", [message.id])}>
+          <Icon name="trash" />
+        </Tool>
+        <Tool
+          label={message.seen ? "Marcar como no leído" : "Marcar como leído"}
+          onClick={() => void post("seen", [message.id], { seen: !message.seen })}
+        >
+          <Icon name={message.seen ? "unread" : "read"} />
+        </Tool>
+      </div>
+    );
+  }
+
+  function readerBody(message: MailMessage) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8">
+        <p className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink">{accountLabel(message.account)}</p>
+        <h2 className="mt-2 font-serif text-xl leading-tight md:text-3xl">{message.subject || "(sin asunto)"}</h2>
+        <p className="mt-4 text-sm font-semibold">{displayName(place.folder === "sent" ? message.to : message.from)}</p>
+        <p className="text-sm text-ash">{place.folder === "sent" ? message.to : message.from}</p>
+        <p className="mt-1 text-[0.72rem] text-ash">Para {message.to} · {formatWhen(message.createdAt)}</p>
+        {message.html ? (
+          <div className="mt-6 text-sm leading-relaxed [&_blockquote]:mt-4 [&_blockquote]:border-l [&_blockquote]:border-ink/20 [&_blockquote]:pl-3 [&_blockquote]:text-ash [&_img]:max-w-full [&_table]:max-w-full" dangerouslySetInnerHTML={{ __html: mailPreviewHtml(message.html) }} />
+        ) : (
+          <pre className="mt-6 whitespace-pre-wrap font-sans text-sm leading-relaxed">{message.text || "(sin texto)"}</pre>
+        )}
+        {message.attachments.length ? (
+          <div className="mt-6 flex flex-wrap gap-3 border-t border-ink/10 pt-4">
+            {message.attachments.map((file) => (
+              <a
+                key={file.id}
+                className="block w-36 border border-ink/10 px-3 py-2 text-sm"
+                href={`/api/admin/mail?account=${message.account}&id=${message.id}&file=${file.id}${message.folder ? `&folder=${message.folder}` : ""}`}
               >
-                <span className="text-ash"><Icon name="inbox" /></span>
-                <span className={`min-w-0 flex-1 truncate ${totalUnread ? "font-semibold" : ""}`}>Entrada</span>
-                {totalUnread ? <span className="font-bold tabular-nums">{totalUnread}</span> : null}
-              </button>
-              {ACCOUNTS.map((item) => {
-                const active = view.id === "all-inbox" && view.account === item.key;
-                const count = counts[item.key] || 0;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => openView({ id: "all-inbox", account: item.key })}
-                    className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${active ? "bg-ink/10" : "hover:bg-ink/5"}`}
-                  >
-                    <span className="text-ash"><Icon name="inbox" /></span>
-                    <span className={`min-w-0 flex-1 truncate ${count ? "font-semibold" : ""}`}>{item.label}</span>
-                    {count ? <span className="font-bold tabular-nums">{count}</span> : null}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => openView({ id: "all-drafts" })}
-                className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-drafts" ? "bg-ink/10" : "hover:bg-ink/5"}`}
-              >
-                <span className="text-ash"><Icon name="draft" /></span>
-                <span className={`min-w-0 flex-1 truncate ${draftCount ? "font-semibold" : ""}`}>Borradores</span>
-                {draftCount ? <span className="font-bold tabular-nums">{draftCount}</span> : null}
-              </button>
-              <button
-                type="button"
-                onClick={() => openView({ id: "all-sent" })}
-                className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-sent" ? "bg-ink/10" : "hover:bg-ink/5"}`}
-              >
-                <span className="text-ash"><Icon name="sent" /></span>
-                <span className="min-w-0 flex-1 truncate">Enviados</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openView({ id: "all-junk" })}
-                className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-junk" ? "bg-ink/10" : "hover:bg-ink/5"}`}
-              >
-                <span className="text-ash"><Icon name="junk" /></span>
-                <span className="min-w-0 flex-1 truncate">No deseados</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openView({ id: "all-trash" })}
-                className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-trash" ? "bg-ink/10" : "hover:bg-ink/5"}`}
-              >
-                <span className="text-ash"><Icon name="trash" /></span>
-                <span className="min-w-0 flex-1 truncate">Papelera</span>
-              </button>
-            </div>
-          </section>
-          {ACCOUNTS.map((item) => (
-            <section key={item.key}>
-              <button
-                type="button"
-                onClick={() => openView({ id: "box", account: item.key, folder: "inbox" })}
-                className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left"
-              >
-                <span className="truncate text-[0.72rem] uppercase tracking-[0.16em] text-ash">{item.label}</span>
-                {counts[item.key] ? <span className="font-bold tabular-nums text-sm text-ink">{counts[item.key]}</span> : null}
-              </button>
-              <div className="mt-1 grid">
-                {FOLDERS.flatMap((entry) => {
-                  const active = view.id === "box" && view.account === item.key && view.folder === entry.id;
-                  const count = entry.id === "inbox" ? counts[item.key] : 0;
-                  const button = (
+                {file.contentType.startsWith("image/") ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img alt="" className="mb-2 max-h-40 w-full object-contain" src={`/api/admin/mail?account=${message.account}&id=${message.id}&file=${file.id}${message.folder ? `&folder=${message.folder}` : ""}`} />
+                ) : null}
+                <span className="block truncate">{file.filename}</span>
+                <span className="mt-1 block text-[0.68rem] text-ash">{formatSize(file.size)}</span>
+              </a>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-sm border border-ink/10 bg-porcelain md:flex-row">
+      {!navHidden ? (
+        <aside className="hidden min-h-0 shrink-0 flex-col overflow-hidden border-ink/10 bg-porcelain md:flex md:border-r" style={{ width: navWidth }}>
+          <div className="flex items-center gap-1 px-3 py-3">
+            <Tool label="Mensaje nuevo" onClick={() => startCompose("new")}>
+              <Icon name="compose" />
+            </Tool>
+            <Tool label="Ocultar carpetas" active onClick={() => setNavHidden(true)}>
+              <Icon name="panel" />
+            </Tool>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="grid gap-2 px-2 pb-4">
+              <section>
+                <button
+                  type="button"
+                  onClick={() => toggleGroup("all")}
+                  className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-left"
+                  aria-expanded={!collapsed.all}
+                >
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className={`text-ash transition-transform ${collapsed.all ? "-rotate-90" : ""}`}><Icon name="chevron" /></span>
+                    <span className="truncate text-[0.72rem] uppercase tracking-[0.16em] text-ash">Todas</span>
+                  </span>
+                  {totalUnread ? <span className="font-bold tabular-nums text-sm text-ink">{totalUnread}</span> : null}
+                </button>
+                {!collapsed.all ? (
+                  <div className="mt-1 grid">
                     <button
-                      key={entry.id}
                       type="button"
-                      onClick={() => openView({ id: "box", account: item.key, folder: entry.id })}
-                      className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${active ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                      onClick={() => openView({ id: "global-inbox" })}
+                      className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "global-inbox" ? "bg-ink/10" : "hover:bg-ink/5"}`}
                     >
-                      <span className="text-ash"><Icon name={entry.id === "sent" ? "sent" : entry.id === "trash" ? "trash" : entry.id === "archive" ? "archive" : "inbox"} /></span>
-                      <span className={`min-w-0 flex-1 truncate ${count ? "font-semibold" : ""}`}>{entry.label}</span>
-                      {count ? <span className="font-bold tabular-nums">{count}</span> : null}
+                      <span className="text-ash"><Icon name="inbox" /></span>
+                      <span className={`min-w-0 flex-1 truncate ${totalUnread ? "font-semibold" : ""}`}>Entrada</span>
+                      {totalUnread ? <span className="font-bold tabular-nums">{totalUnread}</span> : null}
                     </button>
-                  );
-                  if (entry.id !== "inbox") return [button];
-                  const draftsActive = view.id === "box" && view.account === item.key && view.folder === "drafts";
-                  const drafts = draftCounts[item.key] || 0;
-                  return [button, (
+                    {ACCOUNTS.map((item) => {
+                      const active = view.id === "all-inbox" && view.account === item.key;
+                      const count = counts[item.key] || 0;
+                      return (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => openView({ id: "all-inbox", account: item.key })}
+                          className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${active ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                        >
+                          <span className="text-ash"><Icon name="inbox" /></span>
+                          <span className={`min-w-0 flex-1 truncate ${count ? "font-semibold" : ""}`}>{item.label}</span>
+                          {count ? <span className="font-bold tabular-nums">{count}</span> : null}
+                        </button>
+                      );
+                    })}
                     <button
-                      key="drafts"
                       type="button"
-                      onClick={() => openView({ id: "box", account: item.key, folder: "drafts" })}
-                      className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${draftsActive ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                      onClick={() => openView({ id: "all-drafts" })}
+                      className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-drafts" ? "bg-ink/10" : "hover:bg-ink/5"}`}
                     >
                       <span className="text-ash"><Icon name="draft" /></span>
-                      <span className={`min-w-0 flex-1 truncate ${drafts ? "font-semibold" : ""}`}>Borradores</span>
-                      {drafts ? <span className="font-bold tabular-nums">{drafts}</span> : null}
+                      <span className={`min-w-0 flex-1 truncate ${draftCount ? "font-semibold" : ""}`}>Borradores</span>
+                      {draftCount ? <span className="font-bold tabular-nums">{draftCount}</span> : null}
                     </button>
-                  )];
-                })}
-              </div>
-            </section>
-          ))}
-        </div>
-      </aside>
+                    <button
+                      type="button"
+                      onClick={() => openView({ id: "all-sent" })}
+                      className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-sent" ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                    >
+                      <span className="text-ash"><Icon name="sent" /></span>
+                      <span className="min-w-0 flex-1 truncate">Enviados</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openView({ id: "all-junk" })}
+                      className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-junk" ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                    >
+                      <span className="text-ash"><Icon name="junk" /></span>
+                      <span className="min-w-0 flex-1 truncate">No deseados</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openView({ id: "all-trash" })}
+                      className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${view.id === "all-trash" ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                    >
+                      <span className="text-ash"><Icon name="trash" /></span>
+                      <span className="min-w-0 flex-1 truncate">Papelera</span>
+                    </button>
+                  </div>
+                ) : null}
+              </section>
+              {ACCOUNTS.map((item) => {
+                const shut = Boolean(collapsed[item.key]);
+                return (
+                  <section key={item.key}>
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        aria-label={shut ? "Expandir" : "Contraer"}
+                        aria-expanded={!shut}
+                        className="grid size-7 shrink-0 place-items-center rounded-full text-ash hover:bg-ink/5"
+                        onClick={() => toggleGroup(item.key)}
+                      >
+                        <span className={`transition-transform ${shut ? "-rotate-90" : ""}`}><Icon name="chevron" /></span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openView({ id: "box", account: item.key, folder: "inbox" })}
+                        className="flex min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-1 py-1 text-left"
+                      >
+                        <span className="truncate text-[0.72rem] uppercase tracking-[0.16em] text-ash">{item.label}</span>
+                        {counts[item.key] ? <span className="font-bold tabular-nums text-sm text-ink">{counts[item.key]}</span> : null}
+                      </button>
+                    </div>
+                    {!shut ? (
+                      <div className="mt-1 grid">
+                        {FOLDERS.flatMap((entry) => {
+                          const active = view.id === "box" && view.account === item.key && view.folder === entry.id;
+                          const count = entry.id === "inbox" ? counts[item.key] : 0;
+                          const button = (
+                            <button
+                              key={entry.id}
+                              type="button"
+                              onClick={() => openView({ id: "box", account: item.key, folder: entry.id })}
+                              className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${active ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                            >
+                              <span className="text-ash"><Icon name={entry.id === "sent" ? "sent" : entry.id === "trash" ? "trash" : entry.id === "archive" ? "archive" : "inbox"} /></span>
+                              <span className={`min-w-0 flex-1 truncate ${count ? "font-semibold" : ""}`}>{entry.label}</span>
+                              {count ? <span className="font-bold tabular-nums">{count}</span> : null}
+                            </button>
+                          );
+                          if (entry.id !== "inbox") return [button];
+                          const draftsActive = view.id === "box" && view.account === item.key && view.folder === "drafts";
+                          const drafts = draftCounts[item.key] || 0;
+                          return [button, (
+                            <button
+                              key="drafts"
+                              type="button"
+                              onClick={() => openView({ id: "box", account: item.key, folder: "drafts" })}
+                              className={`flex items-center gap-2 rounded-lg px-2 py-1 text-left text-sm ${draftsActive ? "bg-ink/10" : "hover:bg-ink/5"}`}
+                            >
+                              <span className="text-ash"><Icon name="draft" /></span>
+                              <span className={`min-w-0 flex-1 truncate ${drafts ? "font-semibold" : ""}`}>Borradores</span>
+                              {drafts ? <span className="font-bold tabular-nums">{drafts}</span> : null}
+                            </button>
+                          )];
+                        })}
+                      </div>
+                    ) : null}
+                  </section>
+                );
+              })}
+            </div>
+          </div>
+        </aside>
+      ) : null}
+      {!navHidden ? (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Redimensionar carpetas"
+          className="relative z-10 hidden w-1 shrink-0 cursor-col-resize bg-ink/10 hover:bg-gilt md:block"
+          onPointerDown={beginNavResize}
+        />
+      ) : null}
 
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col md:grid md:grid-rows-[minmax(10rem,32%)_minmax(0,1fr)]">
-        <div className={`${reading ? "hidden" : "flex"} min-h-0 min-w-0 flex-1 flex-col border-ink/10 bg-porcelain md:flex md:border-b`}>
+      <section
+        ref={readerRef}
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
+        style={{ ["--mail-list" as string]: `${listPct}%` }}
+      >
+        <div
+          className={`${reading ? "hidden" : "flex"} min-h-0 min-w-0 flex-1 flex-col border-ink/10 bg-porcelain md:flex md:max-h-[var(--mail-list)] md:flex-[0_0_var(--mail-list)]`}
+        >
           <div className="relative flex items-center gap-1 border-b border-ink/10 px-2 py-2 md:hidden">
             <Tool label="Mensaje nuevo" onClick={() => startCompose("new")}>
               <Icon name="compose" />
@@ -1260,6 +1513,13 @@ export function MailDesk() {
             ) : null}
           </div>
           <div className="flex items-center gap-1 border-b border-ink/10 px-2 py-2">
+            {navHidden ? (
+              <span className="hidden md:inline-flex">
+                <Tool label="Mostrar carpetas" onClick={() => setNavHidden(false)}>
+                  <Icon name="panel" />
+                </Tool>
+              </span>
+            ) : null}
             <Tool
               label={selecting ? "Dejar de seleccionar" : "Seleccionar"}
               active={selecting}
@@ -1340,7 +1600,12 @@ export function MailDesk() {
                       ) : (
                         <span className={`mt-2 size-2 shrink-0 rounded-full ${item.seen ? "bg-transparent" : "bg-ink"}`} />
                       )}
-                      <button type="button" className="min-w-0 flex-1 text-left" onClick={() => { if (place.folder === "drafts") void openDraft(item.id); else void openMessage(item.id); }}>
+                      <button
+                        type="button"
+                        className="min-w-0 flex-1 text-left"
+                        onClick={() => { if (place.folder === "drafts") void openDraft(item.id); else void openMessage(item.id); }}
+                        onDoubleClick={() => { void openFocused(item.id); }}
+                      >
                         <span className="flex items-baseline justify-between gap-3">
                           <span className={`truncate text-sm ${item.seen ? "text-ash" : "font-semibold text-ink"}`}>
                             {place.folder === "drafts" ? (item.to.trim() ? displayName(item.to) : "(sin destinatario)") : place.folder === "sent" ? displayName(item.to) : displayName(item.from)}
@@ -1360,6 +1625,14 @@ export function MailDesk() {
             </ul>
           </div>
         </div>
+
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Redimensionar lista"
+          className="relative z-10 hidden h-1 shrink-0 cursor-row-resize bg-ink/10 hover:bg-gilt md:block"
+          onPointerDown={beginListResize}
+        />
 
         <div className={`${reading ? "flex" : "hidden"} min-h-0 min-w-0 flex-1 flex-col bg-porcelain md:flex`}>
           {compose ? (
@@ -1483,67 +1756,8 @@ export function MailDesk() {
             </form>
           ) : selected ? (
             <article className="flex min-h-0 flex-1 flex-col">
-              <div className="flex flex-nowrap items-center gap-1 overflow-x-auto border-b border-ink/10 px-2 py-2">
-                <span className="md:hidden">
-                  <Tool label="Volver" onClick={() => setSelected(null)}>
-                    <Icon name="back" />
-                  </Tool>
-                </span>
-                <Tool label="Responder" onClick={() => startCompose("reply")}><Icon name="reply" /></Tool>
-                <Tool label="Responder a todos" onClick={() => startCompose("reply-all")}><Icon name="reply-all" /></Tool>
-                <Tool label="Reenviar" onClick={() => startCompose("forward")}><Icon name="forward" /></Tool>
-                <Tool
-                  label={place.folder === "archive" ? "Mover a entrada" : "Archivar"}
-                  onClick={() => void post("move", [selected.id], { destination: place.folder === "archive" ? "inbox" : "archive" })}
-                >
-                  <Icon name={place.folder === "archive" ? "inbox" : "archive"} />
-                </Tool>
-                <Tool
-                  label={place.folder === "junk" ? "Mover a entrada" : "No deseados"}
-                  onClick={() => void post("move", [selected.id], { destination: place.folder === "junk" ? "inbox" : "junk" })}
-                >
-                  <Icon name={place.folder === "junk" ? "inbox" : "junk"} />
-                </Tool>
-                <Tool label={place.folder === "trash" ? "Borrar" : "Papelera"} onClick={() => void post("delete", [selected.id])}>
-                  <Icon name="trash" />
-                </Tool>
-                <Tool
-                  label={selected.seen ? "Marcar como no leído" : "Marcar como leído"}
-                  onClick={() => void post("seen", [selected.id], { seen: !selected.seen })}
-                >
-                  <Icon name={selected.seen ? "unread" : "read"} />
-                </Tool>
-              </div>
-              <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-8">
-                <p className="text-[0.68rem] font-semibold uppercase tracking-[0.16em] text-ink">{accountLabel(selected.account)}</p>
-                <h2 className="mt-2 font-serif text-xl leading-tight md:text-3xl">{selected.subject || "(sin asunto)"}</h2>
-                <p className="mt-4 text-sm font-semibold">{displayName(place.folder === "sent" ? selected.to : selected.from)}</p>
-                <p className="text-sm text-ash">{place.folder === "sent" ? selected.to : selected.from}</p>
-                <p className="mt-1 text-[0.72rem] text-ash">Para {selected.to} · {formatWhen(selected.createdAt)}</p>
-                {selected.html ? (
-                  <div className="mt-6 text-sm leading-relaxed [&_img]:max-w-full [&_table]:max-w-full" dangerouslySetInnerHTML={{ __html: mailPreviewHtml(selected.html) }} />
-                ) : (
-                  <pre className="mt-6 whitespace-pre-wrap font-sans text-sm leading-relaxed">{selected.text || "(sin texto)"}</pre>
-                )}
-                {selected.attachments.length ? (
-                  <div className="mt-6 flex flex-wrap gap-3 border-t border-ink/10 pt-4">
-                    {selected.attachments.map((file) => (
-                      <a
-                        key={file.id}
-                        className="block w-36 border border-ink/10 px-3 py-2 text-sm"
-                        href={`/api/admin/mail?account=${selected.account}&id=${selected.id}&file=${file.id}${selected.folder ? `&folder=${selected.folder}` : ""}`}
-                      >
-                        {file.contentType.startsWith("image/") ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img alt="" className="mb-2 max-h-40 w-full object-contain" src={`/api/admin/mail?account=${selected.account}&id=${selected.id}&file=${file.id}${selected.folder ? `&folder=${selected.folder}` : ""}`} />
-                        ) : null}
-                        <span className="block truncate">{file.filename}</span>
-                        <span className="mt-1 block text-[0.68rem] text-ash">{formatSize(file.size)}</span>
-                      </a>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
+              {readerToolbar(selected, { showBack: true })}
+              {readerBody(selected)}
             </article>
           ) : (
             <div className="hidden flex-1 items-center justify-center px-6 text-sm text-ash md:flex">
@@ -1552,6 +1766,23 @@ export function MailDesk() {
           )}
         </div>
       </section>
+
+      {focusOpen && selected && !compose ? (
+        <div className="fixed inset-0 z-[90] flex items-end justify-center bg-ink/40 p-3 sm:items-center sm:p-6" role="presentation">
+          <button type="button" className="absolute inset-0 cursor-default" aria-label="Cerrar" onClick={() => setFocusOpen(false)} />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={selected.subject || "Correo"}
+            className="relative flex max-h-[min(94dvh,56rem)] w-full max-w-3xl flex-col border border-ink/10 bg-porcelain text-ink shadow-[0_24px_60px_rgba(26,22,19,0.18)]"
+          >
+            <article className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              {readerToolbar(selected, { showClose: true })}
+              {readerBody(selected)}
+            </article>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

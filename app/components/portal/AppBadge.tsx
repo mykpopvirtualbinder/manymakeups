@@ -1,6 +1,6 @@
 "use client";
 
-import { syncAppBadge } from "@/lib/portal/app-badge";
+import { reconcileAppBadgeOnForeground, syncAppBadge } from "@/lib/portal/app-badge";
 import { useEffect } from "react";
 
 /** Mantiene la burbuja del icono de la app alineada con avisos y correo pendientes. */
@@ -16,11 +16,20 @@ export function AppBadge() {
       await syncAppBadge();
     }
 
-    void refresh();
+    async function onForeground() {
+      if (dead) return;
+      await reconcileAppBadgeOnForeground();
+    }
+
+    void onForeground();
     const onVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
+      if (document.visibilityState === "visible") void onForeground();
     };
-    window.addEventListener("focus", refresh);
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) void onForeground();
+    };
+    window.addEventListener("focus", onForeground);
+    window.addEventListener("pageshow", onPageShow);
     window.addEventListener("visibilitychange", onVisible);
     window.addEventListener("mm-mail", refresh);
     window.addEventListener("mm-unseen", refresh);
@@ -29,7 +38,8 @@ export function AppBadge() {
     return () => {
       dead = true;
       window.clearInterval(timer);
-      window.removeEventListener("focus", refresh);
+      window.removeEventListener("focus", onForeground);
+      window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("mm-mail", refresh);
       window.removeEventListener("mm-unseen", refresh);

@@ -77,7 +77,7 @@ export default async function StudioCustomerPage({ params }: { params: Promise<{
               <a className="flex flex-col gap-1 py-4 hover:text-gilt sm:flex-row sm:items-center sm:justify-between" href={`/privado/tienda/${order.id}`}>
                 <span>
                   <span className="font-serif text-2xl text-ink">{order.number}</span>
-                  <span className="mt-1 block text-sm text-ash">{statusLabel(order.status)}</span>
+                  <span className="mt-1 block text-sm text-ash">{statusLabel(order.status, order)}</span>
                 </span>
                 <span className="font-serif text-2xl text-ink">{formatMoney(order.totalCents)}</span>
               </a>
