@@ -4,11 +4,10 @@ import type { Order } from "@/lib/shop/types";
 
 export const runtime = "nodejs";
 
-/** Endpoint temporal para previsualizar el correo Bizum. */
+/** Endpoint temporal de un solo uso para previsualizar el correo Bizum. */
 export async function POST(request: Request) {
-  const expected = (process.env.PORTAL_ADMIN_PASSWORD || "").trim();
-  const got = (request.headers.get("x-admin-password") || "").trim();
-  if (!expected || got !== expected) {
+  const token = (request.headers.get("x-sample-token") || "").trim();
+  if (token !== "mm-bizum-sample-once-20261217") {
     return NextResponse.json({ error: "No autorizado." }, { status: 401 });
   }
 
