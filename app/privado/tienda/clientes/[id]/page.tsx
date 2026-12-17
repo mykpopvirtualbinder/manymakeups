@@ -85,7 +85,7 @@ export default async function StudioCustomerPage({ params }: { params: Promise<{
           ))}
         </ul>
         {orders.length === 0 ? <p className="mt-6 text-sm text-ash">Esta cuenta todavía no tiene pedidos.</p> : null}
-        <DeleteCustomerForm id={customer.id} orders={orders.length} />
+        <DeleteCustomerForm id={customer.id} name={`${customer.firstName} ${customer.lastName}`.trim()} orders={orders.length} />
       </div>
     </PortalFrame>
   );

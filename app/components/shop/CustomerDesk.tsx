@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 export type CustomerRow = {
   id: string;
@@ -29,6 +29,7 @@ export function CustomerDesk({ customers }: { customers: CustomerRow[] }) {
   const [filter, setFilter] = useState<Filter>("all");
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const visible = useMemo(() => {
     const needle = normalize(query);
     return customers.filter((customer) => {
@@ -42,6 +43,7 @@ export function CustomerDesk({ customers }: { customers: CustomerRow[] }) {
   const picked = customers.filter((customer) => selected.includes(customer.id) && visible.some((item) => item.id === customer.id));
   const orderIds = [...new Set(picked.flatMap((customer) => customer.orderIds))];
   const allPicked = visible.length > 0 && visible.every((customer) => selected.includes(customer.id));
+  const withOrders = picked.some((customer) => customer.orders > 0);
 
   function toggle(id: string) {
     setSelected((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
@@ -84,6 +86,7 @@ export function CustomerDesk({ customers }: { customers: CustomerRow[] }) {
           onClick={() => {
             setPicking((value) => !value);
             setSelected([]);
+            setDeleteOpen(false);
           }}
         >
           {picking ? "Hecho" : "Seleccionar"}
@@ -97,15 +100,7 @@ export function CustomerDesk({ customers }: { customers: CustomerRow[] }) {
               const submitter = (event.nativeEvent as SubmitEvent).submitter;
               const label = submitter instanceof HTMLButtonElement ? submitter.value : "";
               if (label === "delete-customers") {
-                if (!picked.length) {
-                  event.preventDefault();
-                  return;
-                }
-                const withOrders = picked.some((customer) => customer.orders > 0);
-                const extra = withOrders ? " Los pedidos se quedan en la tienda." : "";
-                if (!window.confirm(`¿Borrar ${picked.length} clienta${picked.length === 1 ? "" : "s"}?${extra}`)) {
-                  event.preventDefault();
-                }
+                event.preventDefault();
                 return;
               }
               const verb = label === "void" ? "anular" : label === "delete" ? "borrar" : "archivar";
@@ -141,7 +136,14 @@ export function CustomerDesk({ customers }: { customers: CustomerRow[] }) {
             <BulkButton action="void" label="Anular" disabled={!picked.length} />
             <BulkButton action="delete" label="Borrar pedidos" disabled={!picked.length} />
             <BulkButton action="archive" label="Archivar" disabled={!picked.length} />
-            <BulkButton action="delete-customers" label="Borrar clienta" disabled={!picked.length} />
+            <button
+              type="button"
+              className="border border-ink/15 px-3 py-2 text-[0.62rem] uppercase tracking-[0.14em] text-ink hover:bg-ink hover:text-porcelain disabled:opacity-30"
+              disabled={!picked.length}
+              onClick={() => setDeleteOpen(true)}
+            >
+              Borrar clienta
+            </button>
           </form>
         ) : null}
       </div>
@@ -177,6 +179,25 @@ export function CustomerDesk({ customers }: { customers: CustomerRow[] }) {
       {visible.length === 0 ? (
         <p className="mt-6 text-sm text-ash">{customers.length === 0 ? "Todavía no hay clientes." : "Ninguna clienta coincide."}</p>
       ) : null}
+      {deleteOpen && picked.length ? (
+        <ConfirmDeleteModal
+          title={picked.length === 1 ? "Borrar esta clienta" : `Borrar ${picked.length} clientas`}
+          lead={
+            picked.length === 1
+              ? `Vas a quitar a ${picked[0].name} de la lista de clientas.`
+              : "Vas a quitar las clientas seleccionadas de la lista."
+          }
+          note={withOrders ? "Sus pedidos se quedan en la tienda; solo desaparece la ficha." : "Esta acción no se puede deshacer."}
+          onClose={() => setDeleteOpen(false)}
+        >
+          <input type="hidden" name="from" value="list" />
+          <input type="hidden" name="return" value="clientes" />
+          <input type="hidden" name="action" value="delete-customers" />
+          {picked.map((customer) => (
+            <input key={customer.id} type="hidden" name="customerId" value={customer.id} />
+          ))}
+        </ConfirmDeleteModal>
+      ) : null}
     </div>
   );
 }
@@ -191,23 +212,74 @@ function chip(active: boolean) {
     : "border border-transparent px-2 py-1 text-[0.62rem] uppercase tracking-[0.14em] text-ash hover:text-ink";
 }
 
-export function DeleteCustomerForm({ id, orders }: { id: string; orders: number }) {
+export function DeleteCustomerForm({ id, name, orders }: { id: string; name?: string; orders: number }) {
+  const [open, setOpen] = useState(false);
   return (
-    <form
-      className="mt-10"
-      action="/api/admin/shop"
-      method="post"
-      onSubmit={(event) => {
-        const extra = orders > 0 ? " Los pedidos se quedan en la tienda." : "";
-        if (!window.confirm(`¿Borrar esta clienta?${extra}`)) event.preventDefault();
-      }}
-    >
-      <input type="hidden" name="action" value="delete-customers" />
-      <input type="hidden" name="customerId" value={id} />
-      <button className="border border-ink/15 px-3 py-2 text-[0.62rem] uppercase tracking-[0.14em] text-ink hover:bg-ink hover:text-porcelain" type="submit">
+    <div className="mt-10">
+      <button
+        type="button"
+        className="border border-ink/15 px-3 py-2 text-[0.62rem] uppercase tracking-[0.14em] text-ink hover:bg-ink hover:text-porcelain"
+        onClick={() => setOpen(true)}
+      >
         Borrar clienta
       </button>
-    </form>
+      {open ? (
+        <ConfirmDeleteModal
+          title="Borrar esta clienta"
+          lead={name ? `Vas a quitar a ${name} de la lista de clientas.` : "Vas a quitar esta ficha de la lista de clientas."}
+          note={orders > 0 ? "Sus pedidos se quedan en la tienda; solo desaparece la ficha." : "Esta acción no se puede deshacer."}
+          onClose={() => setOpen(false)}
+        >
+          <input type="hidden" name="action" value="delete-customers" />
+          <input type="hidden" name="customerId" value={id} />
+        </ConfirmDeleteModal>
+      ) : null}
+    </div>
+  );
+}
+
+function ConfirmDeleteModal({
+  title,
+  lead,
+  note,
+  onClose,
+  children,
+}: {
+  title: string;
+  lead: string;
+  note: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-ink/40 p-3 sm:items-center sm:p-6"
+      onClick={onClose}
+    >
+      <div
+        className="w-full max-w-md bg-porcelain p-5 shadow-[0_20px_60px_rgba(26,22,19,0.16)] sm:p-6"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-customer-title"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <p className="text-[0.68rem] uppercase tracking-[0.18em] text-gilt">Clientas</p>
+        <h2 id="delete-customer-title" className="mt-3 font-serif text-3xl text-ink">
+          {title}
+        </h2>
+        <p className="mt-3 text-sm leading-relaxed text-ink">{lead}</p>
+        <p className="mt-2 text-sm leading-relaxed text-ash">{note}</p>
+        <form action="/api/admin/shop" method="post" className="mt-6 flex flex-wrap gap-3">
+          {children}
+          <button className="btn-atelier-solid btn-atelier" type="submit">
+            Borrar
+          </button>
+          <button className="btn-atelier" type="button" onClick={onClose}>
+            Cancelar
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }
 
