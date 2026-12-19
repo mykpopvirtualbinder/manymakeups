@@ -77,6 +77,11 @@ export type Order = {
   carrier: string;
   /** Bizum manual: momento en que el estudio confirma haber cobrado. */
   paymentConfirmedAt?: string;
+  /** Cambio de forma de pago pedido por el estudio, pendiente de que la clienta lo confirme. */
+  paymentChangeTo?: string;
+  paymentChangeToken?: string;
+  paymentChangeRequestedAt?: string;
+  paymentChangeConfirmedAt?: string;
   /** Pedido ya enviado a Eventae (solo tras cobro confirmado). */
   eventaeSyncedAt?: string;
   createdAt: string;

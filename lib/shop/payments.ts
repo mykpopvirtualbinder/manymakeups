@@ -19,14 +19,38 @@ export function stripeClient() {
   return client;
 }
 
-export async function createHold(input: { amount: number; email: string; orderId: string; number: string }) {
-  return stripeClient().paymentIntents.create({
+const HOLD_METHODS = new Set(["card", "klarna", "sequra", "paypal", "revolut_pay"]);
+
+export async function createHold(input: {
+  amount: number;
+  email: string;
+  orderId: string;
+  number: string;
+  method?: string;
+  paymentFeeCents?: number;
+}) {
+  const method = (input.method || "").trim().toLowerCase();
+  const base = {
     amount: input.amount,
-    currency: "eur",
-    capture_method: "manual",
+    currency: "eur" as const,
+    capture_method: "manual" as const,
     receipt_email: input.email,
     description: `Pedido ${input.number} Many Makeups`,
-    metadata: { orderId: input.orderId, orderNumber: input.number, paymentFeeCents: "0", paymentMethod: "" },
+    metadata: {
+      orderId: input.orderId,
+      orderNumber: input.number,
+      paymentFeeCents: String(input.paymentFeeCents || 0),
+      paymentMethod: method,
+    },
+  };
+  if (HOLD_METHODS.has(method)) {
+    return stripeClient().paymentIntents.create({
+      ...base,
+      allowed_payment_method_types: [method as Stripe.PaymentIntentCreateParams.AllowedPaymentMethodType],
+    });
+  }
+  return stripeClient().paymentIntents.create({
+    ...base,
     automatic_payment_methods: { enabled: true },
     payment_method_configuration: "pmc_1UYnBSETChKQL24i00sBEea9",
   });

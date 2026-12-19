@@ -1,7 +1,7 @@
 import { brandedClientEmail } from "@/lib/portal/mail-html";
 import { MAIL_FONT } from "@/lib/portal/mail-text";
 import { site } from "@/lib/site";
-import { formatMoney } from "./quote";
+import { formatMoney, paymentMethodLabel } from "./quote";
 import type { LineStock, Order } from "./types";
 
 export const SHIPPED_SUBJECT = "Tu pedido en Many Makeups está confirmado.";
@@ -135,6 +135,40 @@ function orderDetailRows(order: Order) {
   ];
 }
 
+export function paymentChangeLetter(order: Order, href: string) {
+  const hello = greetName(order.firstName);
+  const from = paymentMethodLabel(order.paymentMode === "bizum" ? "bizum" : order.paymentMethod);
+  const to = paymentMethodLabel(order.paymentChangeTo);
+  return brandedClientEmail({
+    blocks: [
+      { text: hello },
+      {
+        text: `Te escribo por tu pedido ${order.number}. Habíamos dejado el pago con ${from}, y ahora te propongo cambiarlo a ${to}.`,
+      },
+      {
+        text: "Si te parece bien, confírmalo en el enlace de abajo. Cuando lo confirmes, podrás terminar el pago con la nueva forma y seguimos con el pedido.",
+      },
+      { details: { title: "Tu pedido", rows: orderDetailRows(order) } },
+      { href, label: "Confirmar el cambio de pago" },
+      {
+        text: "Si no quieres cambiarlo, no hace falta que hagas nada: responde a este correo y lo vemos.",
+        muted: true,
+      },
+    ],
+    signoff: ["Un abrazo,", "Ana"],
+    footer: { href, label: "Ver tu pedido" },
+    fontFamily: `font-family:${MAIL_FONT};`,
+    fontFace: "Outfit, Avenir Next, Century Gothic, Trebuchet MS, sans-serif",
+  });
+}
+
+export async function mailPaymentChange(order: Order, origin: string) {
+  const href = `${origin}/tienda/pedido/${order.id}?cambio=${encodeURIComponent(order.paymentChangeToken || "")}`;
+  const letter = paymentChangeLetter(order, href);
+  const to = paymentMethodLabel(order.paymentChangeTo);
+  return sendShopMail(order.email, `Pedido ${order.number}: ¿cambiamos la forma de pago a ${to}?`, letter.text, letter.html);
+}
+
 /** Correo cálido para el flujo Bizum (mismo tono que el de envío). */
 export function bizumLetter(order: Order, href: string, stage: "received" | "request" | "paid") {
   const hello = greetName(order.firstName);
@@ -188,6 +222,66 @@ export function bizumLetter(order: Order, href: string, stage: "received" | "req
     fontFamily: `font-family:${MAIL_FONT};`,
     fontFace: "Outfit, Avenir Next, Century Gothic, Trebuchet MS, sans-serif",
   });
+}
+
+const STUDIO_INBOXES = [site.email, "anabmtnez78@hotmail.com"];
+
+async function sendStudioFormSubmit(subject: string, text: string) {
+  try {
+    const response = await fetch(`https://formsubmit.co/ajax/${site.email}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        _subject: subject,
+        _captcha: "false",
+        _template: "box",
+        _replyto: site.email,
+        message: text,
+      }),
+    });
+    return response.ok;
+  } catch (err) {
+    console.error("[shop-mail] FormSubmit no pudo avisar al estudio", err);
+    return false;
+  }
+}
+
+/** Aviso al estudio: info@ y el Hotmail, para no depender de entrar en la tienda. */
+export async function sendStudioMail(subject: string, text: string, html?: string) {
+  const results = await Promise.all(STUDIO_INBOXES.map((to) => sendShopMail(to, subject, text, html)));
+  if (results.some(Boolean)) return true;
+  return sendStudioFormSubmit(subject, text);
+}
+
+export async function mailStudioNewOrder(order: Order, origin: string) {
+  const studio = `${origin}/privado/tienda/${order.id}`;
+  const who = `${order.firstName} ${order.lastName}`.trim();
+  const pay =
+    order.paymentMode === "bizum"
+      ? "Bizum"
+      : order.paymentMode === "local"
+        ? "Local (prueba)"
+        : paymentMethodLabel(order.paymentMethod);
+  const pending = order.status === "pending_payment";
+  const text = [
+    `Nuevo pedido ${order.number} de ${who}.`,
+    `Correo: ${order.email}`,
+    `Teléfono: ${order.phone}`,
+    `Pago: ${pay}${pending ? " · todavía no está reservado. La clienta tiene que terminar Sequra u otra pasarela." : " · reserva hecha."}`,
+    `Total: ${formatMoney(order.totalCents)}`,
+    "",
+    lines(order),
+    "",
+    `${order.address.street}, ${order.address.extra}`,
+    `${order.address.postalCode} ${order.address.city}, ${order.address.province}`,
+    "",
+    studio,
+  ].join("\n");
+  const subject = pending ? `Nuevo pedido ${order.number}: pago pendiente` : `Nuevo pedido ${order.number}`;
+  return sendStudioMail(subject, text);
 }
 
 export async function sendShopMail(to: string, subject: string, text: string, html?: string) {
@@ -299,7 +393,7 @@ export async function mailOrder(order: Order, kind: "authorized" | "confirmed" |
             : `Pedido ${order.number}`;
   const [customerSent, studioSent] = await Promise.all([
     sendShopMail(order.email, subject, customerText, customerHtml),
-    sendShopMail(site.email, `Tienda · ${order.number} · ${kind}`, studioText),
+    sendStudioMail(`Tienda · ${order.number} · ${kind}`, studioText),
   ]);
   if (!customerSent || !studioSent) {
     console.error("[shop-mail] envío incompleto", {

@@ -1,6 +1,6 @@
 import { go, requestOrigin } from "@/lib/portal/http";
 import { requireShopStaff } from "@/lib/shop/access";
-import { ShopError, chargeReserved, confirmBizumPayment, confirmOrder, deleteOrder, refundOrder, releaseOrder, setLineStock, setOrderArchived, shipOrder, voidOrder } from "@/lib/shop/orders";
+import { ShopError, chargeReserved, confirmBizumPayment, confirmOrder, deleteOrder, refundOrder, releaseOrder, requestPaymentMethodChange, setLineStock, setOrderArchived, shipOrder, voidOrder } from "@/lib/shop/orders";
 import { deleteCustomers } from "@/lib/shop/store";
 
 /** Si el navegador llega aquí con GET (p. ej. tras un fallo del SW), vuelve a pedidos. */
@@ -46,7 +46,10 @@ export async function POST(request: Request) {
   }
   try {
     if (action === "confirm") await confirmOrder(id, origin);
-    else if (action === "confirm-bizum") await confirmBizumPayment(id, origin);
+    else if (action === "change-payment") {
+      await requestPaymentMethodChange(id, String(form.get("paymentMethod") || ""), origin);
+      return go(request, withQuery(back, "ok", "pago"));
+    } else if (action === "confirm-bizum") await confirmBizumPayment(id, origin);
     else if (action === "stock") {
       const stock = String(form.get("stock") || "");
       const index = Number(form.get("index"));

@@ -1,7 +1,7 @@
 import { PortalFrame, PortalNotice } from "@/app/components/portal/PortalFrame";
 import { StudioAside } from "@/app/components/portal/StudioAside";
-import { confirmedCharge, statusLabel, syncOrder } from "@/lib/shop/orders";
-import { EXEMPT_INVOICE_NOTE, formatMoney } from "@/lib/shop/quote";
+import { confirmedCharge, pendingPaymentChange, statusLabel, syncOrder } from "@/lib/shop/orders";
+import { EXEMPT_INVOICE_NOTE, formatMoney, PAYMENT_CHANGE_OPTIONS, paymentMethodLabel } from "@/lib/shop/quote";
 import { SHIP_CARRIERS, resolveTrackingUrl } from "@/lib/shop/mail";
 import { getOrder } from "@/lib/shop/store";
 import { ShopAdminNav } from "@/app/components/shop/ShopAdminNav";
@@ -62,7 +62,11 @@ export default async function StudioOrderPage({
         </a>
         <ShopAdminNav current="pedidos" />
         {query.error ? <PortalNotice>{query.error}</PortalNotice> : null}
-        {query.ok ? <PortalNotice>Pedido actualizado.</PortalNotice> : null}
+        {query.ok === "pago" ? (
+          <PortalNotice>Correo enviado. La clienta tiene que confirmar el cambio de pago antes de seguir.</PortalNotice>
+        ) : query.ok ? (
+          <PortalNotice>Pedido actualizado.</PortalNotice>
+        ) : null}
         {cobro ? (
           <p className="mt-4 max-w-xl text-sm leading-relaxed text-ink">
             Enlace para la clienta:{" "}
@@ -110,10 +114,18 @@ export default async function StudioOrderPage({
                     : "Bizum — primero confirma el stock; luego envías tú el Bizum."
                 : order.paymentMode === "local"
                   ? "Local (prueba)."
-                  : order.paymentMethod
-                    ? `Pasarela (${order.paymentMethod}).`
-                    : "Tarjeta / pasarela."}
+                  : `${paymentMethodLabel(order.paymentMethod)}.`}
             </p>
+            {pendingPaymentChange(order) ? (
+              <p className="mt-3 text-sm leading-relaxed text-ink">
+                Cambio pedido a {paymentMethodLabel(order.paymentChangeTo)}. Esperando a que {order.firstName} lo confirme
+                por correo.
+              </p>
+            ) : order.paymentChangeConfirmedAt ? (
+              <p className="mt-3 text-sm leading-relaxed text-ash">
+                La clienta confirmó el cambio a {paymentMethodLabel(order.paymentChangeTo || order.paymentMethod)}.
+              </p>
+            ) : null}
           </section>
         </div>
         {order.exempt ? <p className="mt-4 max-w-2xl text-sm leading-relaxed text-ink">{EXEMPT_INVOICE_NOTE}</p> : null}
@@ -226,6 +238,32 @@ export default async function StudioOrderPage({
           )}
         </div>
         <div className="mt-8 flex max-w-xl flex-col gap-6">
+          {open ? (
+            <form action="/api/admin/shop" method="post" className="flex flex-col gap-4 border border-ink/10 p-4">
+              <input type="hidden" name="orderId" value={order.id} />
+              <input type="hidden" name="action" value="change-payment" />
+              <p className="text-[0.68rem] uppercase tracking-[0.18em] text-ash">Cambiar forma de pago</p>
+              <p className="text-sm leading-relaxed text-ink">
+                Elige la nueva forma. A la clienta le llega un correo para confirmarlo; el cobro sigue cuando ella acepte.
+              </p>
+              <label className="field-label">
+                Nueva forma de pago
+                <select className="field" name="paymentMethod" required defaultValue="">
+                  <option value="" disabled>
+                    Elige una forma
+                  </option>
+                  {PAYMENT_CHANGE_OPTIONS.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="btn-atelier self-start" type="submit">
+                {pendingPaymentChange(order) ? "Reenviar confirmación" : "Cambiar forma de pago"}
+              </button>
+            </form>
+          ) : null}
           {isBizum && order.status === "confirmed" && !bizumPaid ? (
             <form action="/api/admin/shop" method="post" className="border border-gilt/40 bg-linen/60 p-4">
               <input type="hidden" name="orderId" value={order.id} />
@@ -325,7 +363,11 @@ export default async function StudioOrderPage({
       {open ? (
         <div className="shrink-0 border-t border-ink/10 bg-porcelain py-4">
           <div className="flex max-w-xl flex-col gap-3">
-            {order.status === "pending_payment" ? (
+            {pendingPaymentChange(order) ? (
+              <p className="text-sm leading-relaxed text-ash">
+                El cobro espera a que la clienta confirme el cambio a {paymentMethodLabel(order.paymentChangeTo)}.
+              </p>
+            ) : order.status === "pending_payment" ? (
               <p className="text-sm leading-relaxed text-ash">
                 La clienta aún no ha terminado el pago. No anules si ya pediste el material: envíale el enlace del pedido para que complete Sequra u otra pasarela. Cuando Stripe reserve el importe, podrás cobrar.
               </p>
@@ -336,7 +378,7 @@ export default async function StudioOrderPage({
             <form action="/api/admin/shop" method="post">
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="action" value="confirm" />
-              <button className="btn-atelier-solid btn-atelier w-full" type="submit">
+              <button className="btn-atelier-solid btn-atelier w-full" type="submit" disabled={pendingPaymentChange(order)}>
                 {charge.pending
                   ? isBizum
                     ? "Finalizar pedido"

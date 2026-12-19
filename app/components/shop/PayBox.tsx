@@ -21,16 +21,18 @@ export function PayBox({
   orderId,
   baseTotalCents,
   exempt,
+  lockedMethod,
 }: {
   clientSecret: string;
   publishableKey: string;
   orderId: string;
   baseTotalCents: number;
   exempt: boolean;
+  lockedMethod?: string;
 }) {
   return (
     <Elements stripe={stripePromise(publishableKey)} options={{ clientSecret, appearance: { variables: { colorPrimary: "#1a1613", colorBackground: "#f4f1ea", colorText: "#1a1613", borderRadius: "0px" } } }}>
-      <PaymentForm orderId={orderId} baseTotalCents={baseTotalCents} exempt={exempt} />
+      <PaymentForm orderId={orderId} baseTotalCents={baseTotalCents} exempt={exempt} lockedMethod={lockedMethod} />
     </Elements>
   );
 }
@@ -39,22 +41,43 @@ function PaymentForm({
   orderId,
   baseTotalCents,
   exempt,
+  lockedMethod,
 }: {
   orderId: string;
   baseTotalCents: number;
   exempt: boolean;
+  lockedMethod?: string;
 }) {
   const stripe = useStripe();
   const elements = useElements();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [method, setMethod] = useState("");
-  const [amount, setAmount] = useState(baseTotalCents);
-  const [fee, setFee] = useState(0);
+  const [method, setMethod] = useState(lockedMethod || "");
+  const lockedQuote = lockedMethod
+    ? applyPaymentFee(
+        {
+          exempt,
+          goodsGrossCents: baseTotalCents,
+          goodsChargeCents: baseTotalCents,
+          shippingGrossCents: 0,
+          shippingChargeCents: 0,
+          ivaCents: 0,
+          totalCents: baseTotalCents,
+          freeShipping: true,
+        },
+        lockedMethod,
+      )
+    : null;
+  const [amount, setAmount] = useState(lockedQuote?.totalCents ?? baseTotalCents);
+  const [fee, setFee] = useState(lockedQuote?.paymentFeeCents || 0);
   const syncing = useRef(false);
   const lastMethod = useRef("");
 
   async function syncFee(nextMethod: string) {
+    if (lockedMethod && nextMethod && nextMethod !== lockedMethod) {
+      setError("Este pedido ya tiene la forma de pago confirmada.");
+      return;
+    }
     if (!nextMethod || nextMethod === lastMethod.current || syncing.current) return;
     syncing.current = true;
     lastMethod.current = nextMethod;

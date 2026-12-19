@@ -1,10 +1,11 @@
 import { getProduct, productName } from "./catalog";
 import { getColor } from "./colors";
 import { syncOrderToEventae, syncRefundToEventae, paymentSettled } from "./eventae-sync";
-import { mailOrder } from "./mail";
+import { mailOrder, mailPaymentChange, mailStudioNewOrder } from "./mail";
 import { captureHold, createHold, createReserveCheckout, paymentMode, readHold, refundHold, releaseHold, stripeClient, updateHoldAmount } from "./payments";
 import { isExemptProvince } from "./places";
-import { ALT_PAYMENT_FEE_RATE, baseFromGross, isFeePaymentMethod, paymentFeeCents, quoteOrder } from "./quote";
+import { ALT_PAYMENT_FEE_RATE, baseFromGross, isFeePaymentMethod, isPaymentChangeMethod, paymentFeeCents, quoteOrder } from "./quote";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { freshId, getOrder, listOrders, listOrdersByCustomer, mutateShop, nextNumber, saveCustomer } from "./store";
 import type { Customer, LineStock, Order, OrderStatus } from "./types";
 import { addressIssue, clip, dniIssue, normalizeDni } from "./validate";
@@ -231,6 +232,9 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
   if (order.status === "authorized") {
     const mailed = await mailOrder(order, "authorized", origin);
     if (!mailed) console.error("[shop-mail] no se envió el aviso de pedido autorizado", order.number);
+  } else {
+    const mailed = await mailStudioNewOrder(order, origin);
+    if (!mailed) console.error("[shop-mail] no se avisó al estudio del pedido nuevo", order.number);
   }
   return { order, clientSecret };
 }
@@ -241,6 +245,12 @@ export async function setOrderPaymentMethod(orderId: string, customerId: string,
   if (!order || order.customerId !== customerId) throw new ShopError("Pedido no encontrado.");
   if (order.status !== "pending_payment" || order.paymentMode !== "stripe" || !order.stripePaymentIntentId) {
     throw new ShopError("Este pedido ya no admite cambio de pasarela.");
+  }
+  if (pendingPaymentChange(order)) {
+    throw new ShopError("Hay un cambio de pago pendiente de confirmar.");
+  }
+  if (order.paymentChangeConfirmedAt && order.paymentMethod && method && method !== order.paymentMethod) {
+    throw new ShopError("Este pedido ya tiene la forma de pago confirmada.");
   }
   const base = order.goodsChargeCents + order.shippingChargeCents;
   const nextMethod = isFeePaymentMethod(method) ? method : method || "";
@@ -284,6 +294,7 @@ export async function resumePendingPayment(orderId: string, customerId: string) 
   let order = await getOrder(orderId);
   if (!order || order.customerId !== customerId) throw new ShopError("Pedido no encontrado.");
   if (order.paymentMode !== "stripe") throw new ShopError("Este pedido no se paga con la pasarela.");
+  if (pendingPaymentChange(order)) throw new ShopError("Hay un cambio de pago pendiente de confirmar.");
   order = (await syncOrder(order.id)) || order;
   if (order.status !== "pending_payment") return { order, clientSecret: null as string | null };
 
@@ -309,6 +320,8 @@ export async function resumePendingPayment(orderId: string, customerId: string) 
     email: order.email,
     orderId: order.id,
     number: order.number,
+    method: order.paymentChangeConfirmedAt ? order.paymentMethod : undefined,
+    paymentFeeCents: order.paymentFeeCents || 0,
   });
   if (!intent.client_secret) throw new ShopError("No he podido preparar la reserva del pago.");
   const saved = await patchOrder(order.id, (current) => {
@@ -316,6 +329,154 @@ export async function resumePendingPayment(orderId: string, customerId: string) 
     current.stripePaymentIntentId = intent.id;
   });
   return { order: saved || order, clientSecret: intent.client_secret };
+}
+
+function currentPayChoice(order: Order) {
+  if (order.paymentMode === "bizum") return "bizum";
+  return order.paymentMethod || "card";
+}
+
+function tokensMatch(left: string, right: string) {
+  const a = Buffer.from(left);
+  const b = Buffer.from(right);
+  if (!a.length || a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+async function releaseStripeIfAny(order: Order) {
+  if (order.paymentMode === "stripe" && order.stripePaymentIntentId) {
+    await releaseHold(order.stripePaymentIntentId);
+  }
+}
+
+/** El estudio pide cambiar la forma de pago; la clienta tiene que confirmarlo por correo. */
+export async function requestPaymentMethodChange(id: string, method: string, origin: string) {
+  const next = method.trim().toLowerCase();
+  if (!isPaymentChangeMethod(next)) throw new ShopError("Elige una forma de pago válida.");
+  let order = await getOrder(id);
+  if (!order) throw new ShopError("Pedido no encontrado.");
+  if (order.status === "pending_payment" && order.paymentMode === "stripe") {
+    try {
+      order = (await syncOrder(order.id, origin)) || order;
+    } catch {
+      /* seguimos con el estado guardado */
+    }
+  }
+  if (order.status !== "pending_payment" && order.status !== "authorized") {
+    throw new ShopError("Solo se puede cambiar la forma de pago antes de cobrar.");
+  }
+  if (currentPayChoice(order) === next) {
+    throw new ShopError("Esa ya es la forma de pago de este pedido.");
+  }
+  const token = randomBytes(24).toString("hex");
+  const saved = await patchOrder(id, (current) => {
+    current.paymentChangeTo = next;
+    current.paymentChangeToken = token;
+    current.paymentChangeRequestedAt = stamp();
+    current.paymentChangeConfirmedAt = "";
+  });
+  if (!saved) throw new ShopError("No he podido preparar el cambio de pago.");
+  const mailed = await mailPaymentChange(saved, mailOrigin(origin));
+  if (!mailed) throw new ShopError("He guardado el cambio, pero no he podido enviar el correo a la clienta.");
+  return saved;
+}
+
+/** La clienta confirma el cambio; a partir de aquí paga con la nueva forma. */
+export async function confirmPaymentMethodChange(orderId: string, customerId: string, token: string, origin: string) {
+  let order = await getOrder(orderId);
+  if (!order || order.customerId !== customerId) throw new ShopError("Pedido no encontrado.");
+  if (order.status === "pending_payment" && order.paymentMode === "stripe") {
+    try {
+      order = (await syncOrder(order.id, origin)) || order;
+    } catch {
+      /* seguimos con el estado guardado */
+    }
+  }
+  if (!order.paymentChangeTo || !order.paymentChangeToken || !tokensMatch(order.paymentChangeToken, token)) {
+    throw new ShopError("Este cambio de pago ya no está disponible.");
+  }
+  if (order.status !== "pending_payment" && order.status !== "authorized") {
+    throw new ShopError("Este pedido ya no admite cambio de pago.");
+  }
+  const next = order.paymentChangeTo;
+  if (!isPaymentChangeMethod(next)) throw new ShopError("La forma de pago no es válida.");
+
+  const base = order.goodsChargeCents + order.shippingChargeCents;
+  const fee = next === "bizum" ? 0 : paymentFeeCents(base, next);
+  const total = base + fee;
+
+  if (next === "bizum") {
+    try {
+      await releaseStripeIfAny(order);
+    } catch {
+      throw new ShopError("El banco no ha dejado anular la reserva anterior.");
+    }
+    const saved = await patchOrder(orderId, (current) => {
+      current.paymentMode = "bizum";
+      current.paymentMethod = "bizum";
+      current.paymentFeeCents = 0;
+      current.totalCents = base;
+      current.stripePaymentIntentId = "";
+      current.status = "authorized";
+      if (!current.authorizedAt) current.authorizedAt = stamp();
+      current.paymentConfirmedAt = "";
+      current.paymentChangeConfirmedAt = stamp();
+      current.paymentChangeToken = "";
+    });
+    if (!saved) throw new ShopError("No he podido guardar el cambio a Bizum.");
+    await mailOrder(saved, "authorized", mailOrigin(origin));
+    return saved;
+  }
+
+  let intent;
+  try {
+    intent = await createHold({
+      amount: total,
+      email: order.email,
+      orderId: order.id,
+      number: order.number,
+      method: next,
+      paymentFeeCents: fee,
+    });
+  } catch {
+    throw new ShopError("No he podido preparar el pago con la nueva forma.");
+  }
+  if (!intent.client_secret) throw new ShopError("No he podido preparar el pago con la nueva forma.");
+  try {
+    await releaseStripeIfAny(order);
+  } catch {
+    try {
+      await releaseHold(intent.id);
+    } catch {
+      /* La reserva nueva se anulará sola si no se usa. */
+    }
+    throw new ShopError("El banco no ha dejado anular la reserva anterior.");
+  }
+  const saved = await patchOrder(orderId, (current) => {
+    current.paymentMode = "stripe";
+    current.paymentMethod = next;
+    current.paymentFeeCents = fee;
+    current.totalCents = total;
+    current.stripePaymentIntentId = intent.id;
+    current.status = "pending_payment";
+    current.authorizedAt = "";
+    current.paymentConfirmedAt = "";
+    current.paymentChangeConfirmedAt = stamp();
+    current.paymentChangeToken = "";
+  });
+  if (!saved) {
+    try {
+      await releaseHold(intent.id);
+    } catch {
+      /* sin pedido guardado */
+    }
+    throw new ShopError("No he podido guardar el cambio de pago.");
+  }
+  return saved;
+}
+
+export function pendingPaymentChange(order: Order) {
+  return Boolean(order.paymentChangeTo && order.paymentChangeRequestedAt && !order.paymentChangeConfirmedAt);
 }
 
 async function markAuthorized(id: string, origin?: string) {
@@ -446,6 +607,9 @@ export async function confirmOrder(id: string, origin: string) {
   }
   if (!order || (order.status !== "authorized" && order.status !== "pending_payment")) {
     throw new ShopError("Este pedido no está pendiente de confirmar.");
+  }
+  if (pendingPaymentChange(order)) {
+    throw new ShopError("La clienta todavía no ha confirmado el cambio de forma de pago.");
   }
   if (order.status === "pending_payment") {
     throw new ShopError("La clienta todavía no ha terminado el pago (Sequra u otra pasarela). Cuando Stripe reserve el importe, podrás cobrar.");

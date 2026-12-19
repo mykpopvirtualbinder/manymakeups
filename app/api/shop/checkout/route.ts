@@ -1,3 +1,4 @@
+import { requestOrigin } from "@/lib/portal/http";
 import { ShopError, placeOrder, type CheckoutInput } from "@/lib/shop/orders";
 import { getShopCustomer } from "@/lib/shop/session";
 
@@ -8,7 +9,7 @@ export async function POST(request: Request) {
   if (!body) return Response.json({ error: "Datos incompletos." }, { status: 400 });
   if (!body.accepted) return Response.json({ error: "Acepta las condiciones de venta para continuar." }, { status: 400 });
   try {
-    const result = await placeOrder(customer, body, new URL(request.url).origin);
+    const result = await placeOrder(customer, body, requestOrigin(request));
     return Response.json({
       mode: result.order.paymentMode,
       orderId: result.order.id,

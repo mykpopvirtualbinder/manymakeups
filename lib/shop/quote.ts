@@ -37,6 +37,28 @@ export function isFeePaymentMethod(method?: string | null) {
   return Boolean(method && FEE_PAYMENT_METHODS.has(method));
 }
 
+export const PAYMENT_CHANGE_OPTIONS = [
+  { id: "card", label: "Tarjeta" },
+  { id: "klarna", label: "Klarna" },
+  { id: "sequra", label: "Sequra" },
+  { id: "paypal", label: "PayPal" },
+  { id: "revolut_pay", label: "Revolut Pay" },
+  { id: "bizum", label: "Bizum" },
+] as const;
+
+export type PaymentChangeMethod = (typeof PAYMENT_CHANGE_OPTIONS)[number]["id"];
+
+export function isPaymentChangeMethod(value: string): value is PaymentChangeMethod {
+  return PAYMENT_CHANGE_OPTIONS.some((item) => item.id === value);
+}
+
+export function paymentMethodLabel(method?: string | null) {
+  const found = PAYMENT_CHANGE_OPTIONS.find((item) => item.id === method);
+  if (found) return found.label;
+  if (!method) return "Tarjeta / pasarela";
+  return method;
+}
+
 export function paymentFeeCents(baseTotalCents: number, method?: string | null) {
   if (baseTotalCents <= 0 || !isFeePaymentMethod(method)) return 0;
   return Math.round(baseTotalCents * ALT_PAYMENT_FEE_RATE);

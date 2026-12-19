@@ -1,9 +1,9 @@
 import { ClearCart } from "@/app/components/shop/ClearCart";
 import { PayBox } from "@/app/components/shop/PayBox";
 import { ShopFrame } from "@/app/components/shop/ShopFrame";
-import { confirmedCharge, resumePendingPayment, statusLabel, syncOrder } from "@/lib/shop/orders";
+import { confirmedCharge, pendingPaymentChange, resumePendingPayment, statusLabel, syncOrder } from "@/lib/shop/orders";
 import { resolveTrackingUrl } from "@/lib/shop/mail";
-import { EXEMPT_CHECKOUT_NOTE, EXEMPT_INVOICE_NOTE, formatMoney } from "@/lib/shop/quote";
+import { EXEMPT_CHECKOUT_NOTE, EXEMPT_INVOICE_NOTE, formatMoney, paymentMethodLabel } from "@/lib/shop/quote";
 import { getShopCustomer } from "@/lib/shop/session";
 import { getOrder } from "@/lib/shop/store";
 import type { Metadata } from "next";
@@ -16,10 +16,21 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function OrderPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function OrderPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ cambio?: string; error?: string; ok?: string }>;
+}) {
   const { id } = await params;
+  const query = await searchParams;
+  const changeToken = typeof query.cambio === "string" ? query.cambio.trim() : "";
   const customer = await getShopCustomer();
-  if (!customer) redirect(`/tienda/cuenta?next=/tienda/pedido/${id}`);
+  if (!customer) {
+    const next = `/tienda/pedido/${id}${changeToken ? `?cambio=${encodeURIComponent(changeToken)}` : ""}`;
+    redirect(`/tienda/cuenta?next=${encodeURIComponent(next)}`);
+  }
   let order = await getOrder(id);
   if (!order || order.customerId !== customer.id) notFound();
   if (order.status === "pending_payment" && order.paymentMode === "stripe") {
@@ -30,8 +41,11 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     }
   }
 
+  const awaitingChange = pendingPaymentChange(order);
+  const tokenOk = Boolean(changeToken && order.paymentChangeToken && changeToken === order.paymentChangeToken);
+
   let resumeSecret: string | null = null;
-  if (order.status === "pending_payment" && order.paymentMode === "stripe") {
+  if (!awaitingChange && order.status === "pending_payment" && order.paymentMode === "stripe") {
     try {
       const resumed = await resumePendingPayment(order.id, customer.id);
       order = resumed.order;
@@ -52,7 +66,32 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     <ShopFrame kicker="Pedido" title={order.number} lead={statusLabel(order.status, order)}>
       <ClearCart when={kept} />
       <div className="max-w-2xl space-y-4 text-sm leading-relaxed text-ash">
-        {order.status === "pending_payment" && order.paymentMode === "stripe" ? (
+        {query.error ? <p className="border border-ink/15 bg-linen/70 px-4 py-3 text-ink">{query.error}</p> : null}
+        {query.ok === "pago" ? (
+          <p className="border border-gilt/40 bg-linen/70 px-4 py-3 text-ink">
+            Cambio de pago confirmado. Puedes continuar con {paymentMethodLabel(order.paymentMethod)}.
+          </p>
+        ) : null}
+        {awaitingChange ? (
+          <div className="border border-gilt/40 bg-linen/60 px-4 py-4 text-ink">
+            <p>
+              Te he propuesto cambiar el pago de este pedido a {paymentMethodLabel(order.paymentChangeTo)}. Si te parece
+              bien, confírmalo aquí y seguimos.
+            </p>
+            {tokenOk ? (
+              <form action="/api/shop/pago-cambio" method="post" className="mt-4">
+                <input type="hidden" name="orderId" value={order.id} />
+                <input type="hidden" name="token" value={changeToken} />
+                <button className="btn-atelier-solid btn-atelier" type="submit">
+                  Confirmar cambio a {paymentMethodLabel(order.paymentChangeTo)}
+                </button>
+              </form>
+            ) : (
+              <p className="mt-3">Abre el enlace del correo para confirmar el cambio. Si no te ha llegado, responde y lo reenvío.</p>
+            )}
+          </div>
+        ) : null}
+        {!awaitingChange && order.status === "pending_payment" && order.paymentMode === "stripe" ? (
           <p>
             El pago todavía no está reservado. Si elegiste Sequra, hay que terminar el proceso en su página. Puedes
             completarlo aquí abajo; no hace falta hacer otro pedido.
@@ -137,7 +176,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {!open && charge.reservedCents > 0 ? (
         <p className="mt-6 text-sm text-ash">Reservado {formatMoney(charge.reservedCents)}. Se cobra cuando haya stock.</p>
       ) : null}
-      {order.status === "pending_payment" && resumeSecret && publishableKey ? (
+      {!awaitingChange && order.status === "pending_payment" && resumeSecret && publishableKey ? (
         <div className="mt-8">
           <PayBox
             clientSecret={resumeSecret}
@@ -145,6 +184,7 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
             orderId={order.id}
             baseTotalCents={baseTotalCents}
             exempt={order.exempt}
+            lockedMethod={order.paymentChangeConfirmedAt ? order.paymentMethod : undefined}
           />
         </div>
       ) : (
