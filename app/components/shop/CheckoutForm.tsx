@@ -118,11 +118,11 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
       setError(data?.error || "No he podido preparar el pedido.");
       return;
     }
-    if (data.mode === "local" || data.mode === "bizum") {
+    if (data.mode === "local" || data.mode === "bizum" || !data.clientSecret) {
       window.location.href = `/tienda/pedido/${data.orderId}`;
       return;
     }
-    if (!data.clientSecret || !data.publishableKey) {
+    if (!data.publishableKey) {
       setError("No he podido abrir la ventana de pago.");
       return;
     }

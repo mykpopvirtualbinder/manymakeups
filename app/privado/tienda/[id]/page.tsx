@@ -1,6 +1,6 @@
 import { PortalFrame, PortalNotice } from "@/app/components/portal/PortalFrame";
 import { StudioAside } from "@/app/components/portal/StudioAside";
-import { confirmedCharge, statusLabel } from "@/lib/shop/orders";
+import { confirmedCharge, statusLabel, syncOrder } from "@/lib/shop/orders";
 import { EXEMPT_INVOICE_NOTE, formatMoney } from "@/lib/shop/quote";
 import { SHIP_CARRIERS, resolveTrackingUrl } from "@/lib/shop/mail";
 import { getOrder } from "@/lib/shop/store";
@@ -28,8 +28,15 @@ export default async function StudioOrderPage({
   const { id } = await params;
   const query = await searchParams;
   const cobro = query.cobro && /^https?:\/\//.test(query.cobro) ? query.cobro : "";
-  const order = await getOrder(id);
+  let order = await getOrder(id);
   if (!order) notFound();
+  if (order.status === "pending_payment" && order.paymentMode === "stripe") {
+    try {
+      order = (await syncOrder(order.id)) || order;
+    } catch {
+      /* Stripe puede reintentarse al recargar. */
+    }
+  }
   const carrier = order.carrier || "Correos";
   const charge = confirmedCharge(order);
   const note = chargeNote(charge);
@@ -318,6 +325,11 @@ export default async function StudioOrderPage({
       {open ? (
         <div className="shrink-0 border-t border-ink/10 bg-porcelain py-4">
           <div className="flex max-w-xl flex-col gap-3">
+            {order.status === "pending_payment" ? (
+              <p className="text-sm leading-relaxed text-ash">
+                La clienta aún no ha terminado el pago. No anules si ya pediste el material: envíale el enlace del pedido para que complete Sequra u otra pasarela. Cuando Stripe reserve el importe, podrás cobrar.
+              </p>
+            ) : null}
             {order.status !== "pending_payment" && charge.pending ? (
               <p className="text-sm leading-relaxed text-ash">Cuando cada artículo esté confirmado, reservado o rechazado, el botón cobra solo lo confirmado.</p>
             ) : null}

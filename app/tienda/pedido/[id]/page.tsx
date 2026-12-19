@@ -1,6 +1,7 @@
 import { ClearCart } from "@/app/components/shop/ClearCart";
+import { PayBox } from "@/app/components/shop/PayBox";
 import { ShopFrame } from "@/app/components/shop/ShopFrame";
-import { confirmedCharge, statusLabel, syncOrder } from "@/lib/shop/orders";
+import { confirmedCharge, resumePendingPayment, statusLabel, syncOrder } from "@/lib/shop/orders";
 import { resolveTrackingUrl } from "@/lib/shop/mail";
 import { EXEMPT_CHECKOUT_NOTE, EXEMPT_INVOICE_NOTE, formatMoney } from "@/lib/shop/quote";
 import { getShopCustomer } from "@/lib/shop/session";
@@ -29,15 +30,34 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
     }
   }
 
+  let resumeSecret: string | null = null;
+  if (order.status === "pending_payment" && order.paymentMode === "stripe") {
+    try {
+      const resumed = await resumePendingPayment(order.id, customer.id);
+      order = resumed.order;
+      resumeSecret = resumed.clientSecret;
+    } catch {
+      /* Si Stripe no deja retomar ahora, se muestra el aviso y el enlace. */
+    }
+  }
+
   const kept = order.status === "authorized" || order.status === "confirmed" || order.status === "shipped";
   const charge = confirmedCharge(order);
   const open = order.status === "authorized" || order.status === "pending_payment";
   const payable = open && !charge.pending ? charge.captureCents : order.totalCents;
+  const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "";
+  const baseTotalCents = order.goodsChargeCents + order.shippingChargeCents;
 
   return (
     <ShopFrame kicker="Pedido" title={order.number} lead={statusLabel(order.status, order)}>
       <ClearCart when={kept} />
       <div className="max-w-2xl space-y-4 text-sm leading-relaxed text-ash">
+        {order.status === "pending_payment" && order.paymentMode === "stripe" ? (
+          <p>
+            El pago todavía no está reservado. Si elegiste Sequra, hay que terminar el proceso en su página. Puedes
+            completarlo aquí abajo; no hace falta hacer otro pedido.
+          </p>
+        ) : null}
         {order.paymentMode === "local" && order.status === "authorized" ? (
           <p>Reserva de prueba en local. No se ha cargado ninguna tarjeta.</p>
         ) : null}
@@ -117,7 +137,19 @@ export default async function OrderPage({ params }: { params: Promise<{ id: stri
       {!open && charge.reservedCents > 0 ? (
         <p className="mt-6 text-sm text-ash">Reservado {formatMoney(charge.reservedCents)}. Se cobra cuando haya stock.</p>
       ) : null}
-      <p className="mt-2 font-serif text-3xl">{formatMoney(payable)}</p>
+      {order.status === "pending_payment" && resumeSecret && publishableKey ? (
+        <div className="mt-8">
+          <PayBox
+            clientSecret={resumeSecret}
+            publishableKey={publishableKey}
+            orderId={order.id}
+            baseTotalCents={baseTotalCents}
+            exempt={order.exempt}
+          />
+        </div>
+      ) : (
+        <p className="mt-2 font-serif text-3xl">{formatMoney(payable)}</p>
+      )}
       <p className="mt-4 text-sm text-ash">
         {order.address.street}, {order.address.extra}. {order.address.postalCode} {order.address.city}, {order.address.province}.
       </p>

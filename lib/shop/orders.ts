@@ -5,7 +5,7 @@ import { mailOrder } from "./mail";
 import { captureHold, createHold, createReserveCheckout, paymentMode, readHold, refundHold, releaseHold, stripeClient, updateHoldAmount } from "./payments";
 import { isExemptProvince } from "./places";
 import { ALT_PAYMENT_FEE_RATE, baseFromGross, isFeePaymentMethod, paymentFeeCents, quoteOrder } from "./quote";
-import { freshId, getOrder, listOrders, mutateShop, nextNumber, saveCustomer } from "./store";
+import { freshId, getOrder, listOrders, listOrdersByCustomer, mutateShop, nextNumber, saveCustomer } from "./store";
 import type { Customer, LineStock, Order, OrderStatus } from "./types";
 import { addressIssue, clip, dniIssue, normalizeDni } from "./validate";
 import { site } from "@/lib/site";
@@ -125,23 +125,40 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
     stock: "pending" as const,
   }));
 
-  const pendingHolds: string[] = [];
-  await mutateShop((db) => {
-    for (const order of db.orders) {
-      if (order.customerId === customer.id && order.status === "pending_payment") {
-        order.status = "cancelled";
-        order.cancelledAt = stamp();
-        if (order.stripePaymentIntentId) pendingHolds.push(order.stripePaymentIntentId);
-      }
-    }
-  });
-  if (mode === "stripe") {
-    for (const paymentIntentId of pendingHolds) {
-      try {
-        await releaseHold(paymentIntentId);
-      } catch {
-        /* La reserva anterior ya no estaba activa. */
-      }
+  // Si ya hay un pedido a medias, se retoma: no se anula ni se pierde el stock que el estudio haya marcado.
+  if (mode === "stripe" || mode === "local") {
+    const existing = (await listOrdersByCustomer(customer.id)).find(
+      (item) => item.status === "pending_payment" && item.paymentMode === (mode === "local" ? "local" : "stripe"),
+    );
+    if (existing) {
+      const sameLines =
+        existing.lines.length === lines.length &&
+        existing.lines.every((line, index) => {
+          const next = lines[index];
+          return next && line.productId === next.productId && line.color === next.color && line.qty === next.qty;
+        });
+      const resumed = await patchOrder(existing.id, (current) => {
+        if (current.status !== "pending_payment") return;
+        current.dni = dni;
+        current.address = address;
+        current.exempt = exempt;
+        current.wantsInvoice = wantsInvoice;
+        if (!sameLines) {
+          current.lines = lines;
+          current.goodsGrossCents = quote.goodsGrossCents;
+          current.goodsChargeCents = quote.goodsChargeCents;
+          current.shippingGrossCents = quote.shippingGrossCents;
+          current.shippingChargeCents = quote.shippingChargeCents;
+          current.ivaCents = quote.ivaCents;
+          current.totalCents = quote.totalCents;
+          current.paymentFeeCents = 0;
+          current.paymentMethod = "";
+        }
+      });
+      await rememberAddress(customer, resumed || existing);
+      if (mode === "local") return { order: resumed || existing, clientSecret: null };
+      const pay = await resumePendingPayment(existing.id, customer.id);
+      return { order: pay.order, clientSecret: pay.clientSecret };
     }
   }
 
@@ -256,9 +273,49 @@ export async function syncOrder(orderId: string, origin?: string) {
   if (order.status !== "pending_payment") return order;
   const intent = await readHold(order.stripePaymentIntentId);
   if (intent.status === "requires_capture") return markAuthorized(order.id, origin);
-  if (intent.status === "canceled") return markCancelled(order.id, origin, false);
+  // Un PaymentIntent cancelado o caducado no anula el pedido: la clienta puede volver a pagar.
+  if (intent.status === "canceled") return order;
   if (intent.status === "succeeded") return markConfirmed(order.id, origin, false);
   return order;
+}
+
+/** Devuelve el client secret para que la clienta termine Sequra/tarjeta en el mismo pedido. */
+export async function resumePendingPayment(orderId: string, customerId: string) {
+  let order = await getOrder(orderId);
+  if (!order || order.customerId !== customerId) throw new ShopError("Pedido no encontrado.");
+  if (order.paymentMode !== "stripe") throw new ShopError("Este pedido no se paga con la pasarela.");
+  order = (await syncOrder(order.id)) || order;
+  if (order.status !== "pending_payment") return { order, clientSecret: null as string | null };
+
+  const reusable = new Set(["requires_payment_method", "requires_confirmation", "requires_action", "processing"]);
+  if (order.stripePaymentIntentId) {
+    try {
+      const intent = await readHold(order.stripePaymentIntentId);
+      if (intent.status === "requires_capture") {
+        const authorized = (await syncOrder(order.id)) || order;
+        return { order: authorized, clientSecret: null };
+      }
+      if (reusable.has(intent.status) && intent.client_secret) {
+        return { order, clientSecret: intent.client_secret };
+      }
+    } catch {
+      /* Creamos una reserva nueva sobre el mismo pedido. */
+    }
+  }
+
+  const amount = order.goodsChargeCents + order.shippingChargeCents + (order.paymentFeeCents || 0);
+  const intent = await createHold({
+    amount: Math.max(amount, order.totalCents),
+    email: order.email,
+    orderId: order.id,
+    number: order.number,
+  });
+  if (!intent.client_secret) throw new ShopError("No he podido preparar la reserva del pago.");
+  const saved = await patchOrder(order.id, (current) => {
+    if (current.status !== "pending_payment") return;
+    current.stripePaymentIntentId = intent.id;
+  });
+  return { order: saved || order, clientSecret: intent.client_secret };
 }
 
 async function markAuthorized(id: string, origin?: string) {
@@ -379,12 +436,19 @@ async function markConfirmed(
 }
 
 export async function confirmOrder(id: string, origin: string) {
-  const order = await getOrder(id);
+  let order = await getOrder(id);
+  if (order?.status === "pending_payment" && order.paymentMode === "stripe") {
+    try {
+      order = (await syncOrder(order.id, origin)) || order;
+    } catch {
+      /* Si Stripe no responde, se mantiene el aviso de pago pendiente. */
+    }
+  }
   if (!order || (order.status !== "authorized" && order.status !== "pending_payment")) {
     throw new ShopError("Este pedido no está pendiente de confirmar.");
   }
   if (order.status === "pending_payment") {
-    throw new ShopError("La clienta todavía no ha reservado la tarjeta. Cuando termine el pago, podrás finalizar y cobrar.");
+    throw new ShopError("La clienta todavía no ha terminado el pago (Sequra u otra pasarela). Cuando Stripe reserve el importe, podrás cobrar.");
   }
   const charge = confirmedCharge(order);
   if (charge.pending) throw new ShopError("Confirma, reserva o anula cada artículo antes de finalizar.");

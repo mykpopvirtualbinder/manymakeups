@@ -13,7 +13,7 @@ export async function POST(request: Request) {
       mode: result.order.paymentMode,
       orderId: result.order.id,
       clientSecret: result.clientSecret,
-      totalCents: result.order.totalCents,
+      totalCents: result.order.goodsChargeCents + result.order.shippingChargeCents,
       publishableKey: process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || "",
     });
   } catch (err) {
