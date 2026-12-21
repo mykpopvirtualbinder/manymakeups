@@ -23,6 +23,16 @@ const nextConfig: NextConfig = {
         destination: "/:locale/parejas",
         permanent: true,
       },
+      {
+        source: "/tienda/uniforme-60-200-9",
+        destination: "/tienda/uniforme-60-220-9",
+        permanent: true,
+      },
+      {
+        source: "/:locale(en|fr)/tienda/uniforme-60-200-9",
+        destination: "/:locale/tienda/uniforme-60-220-9",
+        permanent: true,
+      },
     ];
   },
 };

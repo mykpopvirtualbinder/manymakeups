@@ -1,4 +1,5 @@
 import { getLocale, getMessages, localePath } from "@/lib/i18n";
+import { merchantReturnPolicy } from "@/lib/shop/structured-data";
 import { services, site } from "@/lib/site";
 
 export async function JsonLd() {
@@ -93,6 +94,7 @@ export async function JsonLd() {
           image: `${site.url}/shop/carta.jpg`,
           currenciesAccepted: "EUR",
           paymentAccepted: "Credit Card, Debit Card",
+          hasMerchantReturnPolicy: merchantReturnPolicy(locale),
         },
         hasOfferCatalog: {
           "@type": "OfferCatalog",
@@ -156,6 +158,7 @@ export async function JsonLd() {
         telephone: site.phone,
         sameAs: site.sameAs,
         founder: { "@id": `${site.url}/#ana` },
+        hasMerchantReturnPolicy: merchantReturnPolicy(locale),
       },
     ],
   };

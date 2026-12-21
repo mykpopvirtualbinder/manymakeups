@@ -5,6 +5,7 @@ import { ShopJsonLd } from "@/app/components/shop/ShopJsonLd";
 import { getProduct, productSeoDescription, productSeoTitle, productTitle, products } from "@/lib/shop/catalog";
 import { shopIntro } from "@/lib/shop/intro";
 import { formatMoney } from "@/lib/shop/quote";
+import { merchantReturnPolicy, offerShippingDetails } from "@/lib/shop/structured-data";
 import { getLocale, localePath, pageMeta } from "@/lib/i18n";
 import { site } from "@/lib/site";
 import type { Metadata } from "next";
@@ -59,33 +60,8 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
           price: (product.priceCents / 100).toFixed(2),
           availability: "https://schema.org/InStock",
           itemCondition: "https://schema.org/NewCondition",
-          shippingDetails: {
-            "@type": "OfferShippingDetails",
-            shippingDestination: {
-              "@type": "DefinedRegion",
-              addressCountry: "ES",
-            },
-            shippingRate: {
-              "@type": "MonetaryAmount",
-              value: "0",
-              currency: "EUR",
-            },
-            deliveryTime: {
-              "@type": "ShippingDeliveryTime",
-              handlingTime: {
-                "@type": "QuantitativeValue",
-                minValue: 1,
-                maxValue: 3,
-                unitCode: "DAY",
-              },
-              transitTime: {
-                "@type": "QuantitativeValue",
-                minValue: 1,
-                maxValue: 5,
-                unitCode: "DAY",
-              },
-            },
-          },
+          shippingDetails: offerShippingDetails(product.priceCents),
+          hasMerchantReturnPolicy: merchantReturnPolicy(locale),
           seller: { "@id": `${site.url}/tienda#shop` },
         },
       },

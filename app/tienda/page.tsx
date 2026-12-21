@@ -4,6 +4,7 @@ import { ShopJsonLd } from "@/app/components/shop/ShopJsonLd";
 import { getLocale, localePath, pageMeta } from "@/lib/i18n";
 import { shopIntro } from "@/lib/shop/intro";
 import { productSeoTitle, products } from "@/lib/shop/catalog";
+import { merchantReturnPolicy } from "@/lib/shop/structured-data";
 import { site } from "@/lib/site";
 import type { Metadata } from "next";
 
@@ -67,6 +68,7 @@ export default async function ShopPage() {
         currenciesAccepted: "EUR",
         paymentAccepted: "Credit Card, Debit Card",
         areaServed: { "@type": "Country", name: "Spain" },
+        hasMerchantReturnPolicy: merchantReturnPolicy(locale),
       },
       {
         "@type": "ItemList",
