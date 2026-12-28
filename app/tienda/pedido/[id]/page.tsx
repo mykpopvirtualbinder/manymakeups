@@ -1,6 +1,9 @@
 import { ClearCart } from "@/app/components/shop/ClearCart";
+import { GoogleCustomerReviewsOptIn } from "@/app/components/shop/GoogleCustomerReviewsOptIn";
 import { PayBox } from "@/app/components/shop/PayBox";
 import { ShopFrame } from "@/app/components/shop/ShopFrame";
+import { getLocale } from "@/lib/i18n";
+import { estimatedDeliveryDate, googleReviewsLang } from "@/lib/shop/google-reviews";
 import { confirmedCharge, pendingPaymentChange, resumePendingPayment, statusLabel, syncOrder } from "@/lib/shop/orders";
 import { resolveTrackingUrl } from "@/lib/shop/mail";
 import { EXEMPT_CHECKOUT_NOTE, EXEMPT_INVOICE_NOTE, formatMoney, paymentMethodLabel } from "@/lib/shop/quote";
@@ -56,6 +59,7 @@ export default async function OrderPage({
   }
 
   const kept = order.status === "authorized" || order.status === "confirmed" || order.status === "shipped";
+  const locale = await getLocale();
   const charge = confirmedCharge(order);
   const open = order.status === "authorized" || order.status === "pending_payment";
   const payable = open && !charge.pending ? charge.captureCents : order.totalCents;
@@ -65,6 +69,15 @@ export default async function OrderPage({
   return (
     <ShopFrame kicker="Pedido" title={order.number} lead={statusLabel(order.status, order)}>
       <ClearCart when={kept} />
+      {kept ? (
+        <GoogleCustomerReviewsOptIn
+          orderId={order.number}
+          email={order.email}
+          deliveryCountry="ES"
+          estimatedDeliveryDate={estimatedDeliveryDate(order)}
+          lang={googleReviewsLang(locale)}
+        />
+      ) : null}
       <div className="max-w-2xl space-y-4 text-sm leading-relaxed text-ash">
         {query.error ? <p className="border border-ink/15 bg-linen/70 px-4 py-3 text-ink">{query.error}</p> : null}
         {query.ok === "pago" ? (

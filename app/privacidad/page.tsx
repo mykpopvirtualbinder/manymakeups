@@ -18,7 +18,7 @@ export default async function PrivacidadPage() {
     <LegalDoc
       kicker={t.legal.kicker}
       title={t.legal.privacyTitle}
-      updated="6 de noviembre de 2026"
+      updated="28 de diciembre de 2026"
     >
       <section>
         <h2>1. Responsable</h2>
@@ -72,7 +72,9 @@ export default async function PrivacidadPage() {
           (Vercel) y, si eliges WhatsApp, Meta Platforms Ireland según las
           condiciones de WhatsApp. Si compras en la tienda, el pago lo procesa
           Stripe y no guardo el número de la tarjeta; Correos recibe el nombre, el teléfono y la
-          dirección para entregar el paquete. Estos encargados o destinos pueden estar
+          dirección para entregar el paquete. Si aceptas la encuesta de
+          Reseñas de Clientes en Google, Google recibe el número de pedido,
+          el correo, el país de entrega y la fecha estimada. Estos encargados o destinos pueden estar
           fuera del Espacio Económico Europeo; en ese caso se aplican las
           salvaguardas que ofrezca cada proveedor (cláusulas tipo, etc.).
         </p>

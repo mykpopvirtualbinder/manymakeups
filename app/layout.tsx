@@ -10,6 +10,7 @@ import { getLocale, getRequestPathname } from "@/lib/i18n/server";
 import { getMessages } from "@/lib/i18n/messages";
 import { I18nProvider } from "@/lib/i18n/context";
 import { Analytics } from "@vercel/analytics/next";
+import { GoogleMerchantWidget } from "./components/GoogleMerchantWidget";
 
 const sans = Outfit({
   variable: "--font-outfit",
@@ -134,6 +135,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {children}
           {skipIntro ? null : <SiteDock />}
           {skipIntro ? null : <ScrollJump />}
+          {skipIntro ? null : <GoogleMerchantWidget />}
         </I18nProvider>
         <Analytics />
       </body>

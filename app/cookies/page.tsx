@@ -18,7 +18,7 @@ export default async function CookiesPage() {
     <LegalDoc
       kicker={t.legal.kicker}
       title={t.legal.cookiesTitle}
-      updated="6 de noviembre de 2026"
+      updated="28 de diciembre de 2026"
     >
       <section>
         <h2>1. Qué uso</h2>
@@ -46,7 +46,10 @@ export default async function CookiesPage() {
           usar sus propias cookies en la ventana de pago. Esos tratamientos se rigen por las
           condiciones de cada proveedor. No controlo las cookies que ellos
           puedan colocar una vez cargas o abandonas el Sitio hacia sus
-          dominios.
+          dominios. La insignia y la encuesta de Reseñas de Clientes en
+          Google cargan scripts de Google; si aceptas la encuesta, Google
+          recibe el número de pedido, el correo, el país de entrega y la
+          fecha estimada.
         </p>
       </section>
       <section>
