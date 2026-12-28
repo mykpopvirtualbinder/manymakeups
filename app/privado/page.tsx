@@ -40,7 +40,7 @@ export default async function StudioLoginPage({
           Falta configurar AUTH_SECRET y PORTAL_ADMIN_PASSWORD en Vercel antes de poder entrar.
         </PortalNotice>
       ) : null}
-      <form action="/api/admin/login" method="post" className="flex max-w-md flex-col gap-4">
+      <form action="/privado/api/admin/login" method="post" className="flex max-w-md flex-col gap-4">
         <label className="field-label">
           Clave del estudio
           <PasswordField name="password" required autoComplete="current-password" />

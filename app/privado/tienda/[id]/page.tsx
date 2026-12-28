@@ -143,7 +143,7 @@ export default async function StudioOrderPage({
                   <p className={stock === "no" ? "text-ash line-through" : undefined}>{formatMoney(line.lineChargeCents)}</p>
                 </div>
                 {open ? (
-                  <form action="/api/admin/shop" method="post" className="flex flex-wrap gap-2">
+                  <form action="/privado/api/admin/shop" method="post" className="flex flex-wrap gap-2">
                     <input type="hidden" name="orderId" value={order.id} />
                     <input type="hidden" name="action" value="stock" />
                     <input type="hidden" name="index" value={String(index)} />
@@ -187,7 +187,7 @@ export default async function StudioOrderPage({
                             : ""}
                     </p>
                     {stock === "reserved" && (order.status === "confirmed" || order.status === "shipped") ? (
-                      <form action="/api/admin/shop" method="post">
+                      <form action="/privado/api/admin/shop" method="post">
                         <input type="hidden" name="orderId" value={order.id} />
                         <input type="hidden" name="action" value="charge-reserved" />
                         <input type="hidden" name="index" value={String(index)} />
@@ -239,7 +239,7 @@ export default async function StudioOrderPage({
         </div>
         <div className="mt-8 flex max-w-xl flex-col gap-6">
           {open ? (
-            <form action="/api/admin/shop" method="post" className="flex flex-col gap-4 border border-ink/10 p-4">
+            <form action="/privado/api/admin/shop" method="post" className="flex flex-col gap-4 border border-ink/10 p-4">
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="action" value="change-payment" />
               <p className="text-[0.68rem] uppercase tracking-[0.18em] text-ash">Cambiar forma de pago</p>
@@ -265,7 +265,7 @@ export default async function StudioOrderPage({
             </form>
           ) : null}
           {isBizum && order.status === "confirmed" && !bizumPaid ? (
-            <form action="/api/admin/shop" method="post" className="border border-gilt/40 bg-linen/60 p-4">
+            <form action="/privado/api/admin/shop" method="post" className="border border-gilt/40 bg-linen/60 p-4">
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="action" value="confirm-bizum" />
               <p className="text-sm leading-relaxed text-ink">
@@ -287,7 +287,7 @@ export default async function StudioOrderPage({
             </p>
           ) : null}
           {canShip ? (
-            <form action="/api/admin/shop" method="post" className="flex flex-col gap-4">
+            <form action="/privado/api/admin/shop" method="post" className="flex flex-col gap-4">
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="action" value="ship" />
               <label className="field-label">
@@ -324,7 +324,7 @@ export default async function StudioOrderPage({
             <p className="text-sm leading-relaxed text-ash">El envío se desbloquea cuando marques el pago Bizum.</p>
           ) : null}
           {order.status === "confirmed" || order.status === "shipped" ? (
-            <form action="/api/admin/shop" method="post">
+            <form action="/privado/api/admin/shop" method="post">
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="action" value="refund" />
               <button className="text-[0.68rem] uppercase tracking-[0.16em] text-ash hover:text-ink" type="submit">
@@ -375,7 +375,7 @@ export default async function StudioOrderPage({
             {order.status !== "pending_payment" && charge.pending ? (
               <p className="text-sm leading-relaxed text-ash">Cuando cada artículo esté confirmado, reservado o rechazado, el botón cobra solo lo confirmado.</p>
             ) : null}
-            <form action="/api/admin/shop" method="post">
+            <form action="/privado/api/admin/shop" method="post">
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="action" value="confirm" />
               <button className="btn-atelier-solid btn-atelier w-full" type="submit" disabled={pendingPaymentChange(order)}>
@@ -392,7 +392,7 @@ export default async function StudioOrderPage({
                       : "Dejar reservado sin cobrar ahora"}
               </button>
             </form>
-            <form action="/api/admin/shop" method="post">
+            <form action="/privado/api/admin/shop" method="post">
               <input type="hidden" name="orderId" value={order.id} />
               <input type="hidden" name="action" value="release" />
               <button className="btn-atelier w-full" type="submit">

@@ -142,7 +142,7 @@ export default async function StudioCalendarPage({
             Google conectado{googleLink.email ? ` con ${googleLink.email}` : ""}. Quitar una cita la borra también en el
             iPhone.
           </p>
-          <form action="/api/admin/google-calendar" method="post">
+          <form action="/privado/api/admin/google-calendar" method="post">
             <button className="text-[0.68rem] uppercase tracking-[0.16em] text-ash hover:text-ink" type="submit">
               Desconectar
             </button>

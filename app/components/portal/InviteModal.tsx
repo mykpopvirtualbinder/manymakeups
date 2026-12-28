@@ -50,7 +50,7 @@ export function InviteModal({
                 ) : null}
                 <div className="mt-4 flex flex-wrap gap-3">
                   <CopyInvite url={invite} />
-                  <form action="/api/admin/invite" method="post">
+                  <form action="/privado/api/admin/invite" method="post">
                     <input type="hidden" name="id" value={clientId} />
                     <input type="hidden" name="intent" value="send" />
                     <button className="btn-atelier btn-atelier-solid" type="submit">
@@ -60,7 +60,7 @@ export function InviteModal({
                 </div>
               </div>
             ) : (
-              <form action="/api/admin/invite" method="post" className="mt-6">
+              <form action="/privado/api/admin/invite" method="post" className="mt-6">
                 <input type="hidden" name="id" value={clientId} />
                 <button className="btn-atelier" type="submit">
                   Generar enlace

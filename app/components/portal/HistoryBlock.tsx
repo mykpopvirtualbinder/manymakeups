@@ -409,7 +409,7 @@ function ThreadReply({
   }
   return (
     <form
-      action={studioNext ? "/api/admin/notices" : "/api/portal/replies"}
+      action={studioNext ? "/privado/api/admin/notices" : "/api/portal/replies"}
       method="post"
       className="mt-5 flex max-w-xl flex-col gap-3"
     >
@@ -603,7 +603,7 @@ export function HistoryForm({
                   {entry.kind === "servicio" ? "Servicio" : "Contacto"} · {entry.name || entry.title} · {entry.date || "sin fecha"}
                   {entry.kind === "servicio" ? ` · ${euros(entry.amount)} · ${entry.paid ? "abonado" : "lo paga después"}` : ""}
                 </p>
-                <form action="/api/admin/history" method="post">
+                <form action="/privado/api/admin/history" method="post">
                   <input type="hidden" name="clientId" value={clientId} />
                   <input type="hidden" name="deleteId" value={entry.id} />
                   <button className="text-[0.68rem] uppercase tracking-[0.16em] text-ash hover:text-ink" type="submit">
@@ -639,7 +639,7 @@ export function HistoryComposer({
   }
 
   return (
-      <form action="/api/admin/history" method="post" className="grid max-w-xl gap-4">
+      <form action="/privado/api/admin/history" method="post" className="grid max-w-xl gap-4">
         <input type="hidden" name="clientId" value={clientId} />
         {returnTab ? <input type="hidden" name="returnTab" value={returnTab} /> : null}
         <label className="field-label">

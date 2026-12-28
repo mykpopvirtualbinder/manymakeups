@@ -94,7 +94,7 @@ export function CustomerDesk({ customers }: { customers: CustomerRow[] }) {
         {picking ? (
           <form
             className="flex flex-wrap items-center gap-2"
-            action="/api/admin/shop"
+            action="/privado/api/admin/shop"
             method="post"
             onSubmit={(event) => {
               const submitter = (event.nativeEvent as SubmitEvent).submitter;
@@ -269,7 +269,7 @@ function ConfirmDeleteModal({
         </h2>
         <p className="mt-3 text-sm leading-relaxed text-ink">{lead}</p>
         <p className="mt-2 text-sm leading-relaxed text-ash">{note}</p>
-        <form action="/api/admin/shop" method="post" className="mt-6 flex flex-wrap gap-3">
+        <form action="/privado/api/admin/shop" method="post" className="mt-6 flex flex-wrap gap-3">
           {children}
           <button className="btn-atelier-solid btn-atelier" type="submit">
             Borrar

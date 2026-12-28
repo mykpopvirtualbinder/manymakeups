@@ -155,7 +155,7 @@ export default async function StudioClientPage({
                 event={event}
                 clientId={client.id}
                 inspiration={client.inspiration}
-                action="/api/admin/event"
+                action="/privado/api/admin/event"
                 submitLabel="Guardar ficha"
                 copy={portalEs}
                 includeClientId
@@ -268,7 +268,7 @@ export default async function StudioClientPage({
       {tab === "acompanantes" ? (
         <section className="flex min-h-0 flex-1 flex-col pt-2">
           <div className="shrink-0">
-            <AddCompanionModal clientId={client.id} action="/api/admin/companions" copy={portalEs} includeClientId />
+            <AddCompanionModal clientId={client.id} action="/privado/api/admin/companions" copy={portalEs} includeClientId />
           </div>
           <div className="mt-3 flex min-h-0 flex-1 flex-col">
             {event.people.length ? (
@@ -307,7 +307,7 @@ export default async function StudioClientPage({
                             person={person}
                             index={i}
                             clientId={client.id}
-                            action="/api/admin/companions"
+                            action="/privado/api/admin/companions"
                             copy={portalEs}
                           />
                         }
@@ -398,7 +398,7 @@ export default async function StudioClientPage({
         <section className="flex min-h-0 flex-1 flex-col pt-2">
           <div data-portal-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-16">
           <form
-            action="/api/admin/documents"
+            action="/privado/api/admin/documents"
             method="post"
             encType="multipart/form-data"
             className="grid max-w-xl gap-4"
@@ -474,7 +474,7 @@ export default async function StudioClientPage({
                   id: "nueva",
                   label: "Nueva comunicación",
                   body: (
-                    <form action="/api/admin/notices" method="post" className="flex max-w-xl flex-col gap-3">
+                    <form action="/privado/api/admin/notices" method="post" className="flex max-w-xl flex-col gap-3">
                       <input type="hidden" name="intent" value="compose" />
                       <input type="hidden" name="clientId" value={client.id} />
                       <input type="hidden" name="next" value={`/privado/novias/${client.id}?tab=historico&com=nueva`} />

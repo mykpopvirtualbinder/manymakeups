@@ -20,7 +20,7 @@ function SideForm({
   plan: SidePlanning;
 }) {
   return (
-    <form action="/api/admin/premium" method="post" className="grid max-w-xl gap-4">
+    <form action="/privado/api/admin/premium" method="post" className="grid max-w-xl gap-4">
       <input type="hidden" name="clientId" value={clientId} />
       <label className="field-label">
         Ubicación
@@ -105,7 +105,7 @@ export function PremiumServices({
           id: "servicios",
           label: "Servicios",
           body: (
-            <form action="/api/admin/premium" method="post" className="grid max-w-xl gap-4">
+            <form action="/privado/api/admin/premium" method="post" className="grid max-w-xl gap-4">
               <input type="hidden" name="clientId" value={clientId} />
               <input type="hidden" name="intent" value="marks" />
               <p className="max-w-xl text-sm text-ash">

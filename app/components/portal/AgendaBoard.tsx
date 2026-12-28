@@ -303,7 +303,7 @@ export function AgendaBoard({
                       Quitar del calendario
                     </button>
                   ) : (
-                    <form action="/api/admin/calendar" method="post">
+                    <form action="/privado/api/admin/calendar" method="post">
                       <input type="hidden" name="id" value={event.id} />
                       <input type="hidden" name="next" value={back} />
                       <button className="btn-atelier" type="submit">
@@ -330,7 +330,7 @@ export function AgendaBoard({
           >
             <h2 className="font-serif text-3xl">Asignar cita a clienta</h2>
             <p className="mt-2 text-sm text-ash">{assigning.title}</p>
-            <form key={`${assigning.id}:${saved?.id ?? "nueva"}`} action="/api/admin/appointments" method="post" className="mt-6 grid gap-4">
+            <form key={`${assigning.id}:${saved?.id ?? "nueva"}`} action="/privado/api/admin/appointments" method="post" className="mt-6 grid gap-4">
               <input type="hidden" name="intent" value="assign" />
               <input type="hidden" name="externalId" value={calendarAssignmentId(assigning.id)} />
               <input type="hidden" name="clientId" value={clientId} />
@@ -393,7 +393,7 @@ export function AgendaBoard({
             <p className="mt-3 text-sm leading-relaxed text-ash">
               Se borra en Google y en el iPhone, y desaparece de esta agenda.
             </p>
-            <form action="/api/admin/calendar" method="post" className="mt-6 flex flex-wrap gap-3">
+            <form action="/privado/api/admin/calendar" method="post" className="mt-6 flex flex-wrap gap-3">
               <input type="hidden" name="id" value={removingFeed.id} />
               <input type="hidden" name="next" value={back} />
               <button className="btn-atelier-solid btn-atelier" type="submit">
@@ -428,7 +428,7 @@ export function AgendaBoard({
                 ? " También se borra en Google y en el iPhone."
                 : ""}
             </p>
-            <form action="/api/admin/appointments" method="post" className="mt-6 flex flex-wrap gap-3">
+            <form action="/privado/api/admin/appointments" method="post" className="mt-6 flex flex-wrap gap-3">
               <input type="hidden" name="clientId" value={removing.clientId} />
               <input type="hidden" name="deleteId" value={removing.id} />
               <input type="hidden" name="next" value={back} />

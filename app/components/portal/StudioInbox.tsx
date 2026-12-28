@@ -63,7 +63,7 @@ function NoticeAction({
 }) {
   return (
     <form
-      action="/api/admin/notices"
+      action="/privado/api/admin/notices"
       method="post"
       onSubmit={
         confirmText
@@ -128,7 +128,7 @@ export function StudioInbox({
 
   return (
     <div className="flex flex-col gap-8">
-      <form action="/api/admin/notices" method="post" className="flex flex-col items-stretch gap-2 border-b border-ink/10 pb-4 sm:flex-row sm:flex-wrap sm:items-center [&>button]:w-full sm:[&>button]:w-auto">
+      <form action="/privado/api/admin/notices" method="post" className="flex flex-col items-stretch gap-2 border-b border-ink/10 pb-4 sm:flex-row sm:flex-wrap sm:items-center [&>button]:w-full sm:[&>button]:w-auto">
         <input type="hidden" name="next" value="/privado/avisos" />
         {selected.map((id) => (
           <input key={id} type="hidden" name="ids" value={id} />
@@ -228,7 +228,7 @@ export function StudioInbox({
                 </ul>
               ) : null}
               {replying === notice.id ? (
-                <form action="/api/admin/notices" method="post" className="mt-5 flex max-w-xl flex-col gap-3">
+                <form action="/privado/api/admin/notices" method="post" className="mt-5 flex max-w-xl flex-col gap-3">
                   <input type="hidden" name="next" value="/privado/avisos" />
                   <input type="hidden" name="intent" value="reply" />
                   <input type="hidden" name="id" value={notice.id} />

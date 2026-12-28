@@ -55,7 +55,7 @@ export default async function BroadcastPage({
             {failed && failed !== "0" ? ` No he podido entregar ${failed}.` : ""}
           </PortalNotice>
         ) : null}
-        <form action="/api/admin/broadcast" method="post" encType="multipart/form-data" className="mt-6 grid max-w-xl gap-4">
+        <form action="/privado/api/admin/broadcast" method="post" encType="multipart/form-data" className="mt-6 grid max-w-xl gap-4">
           <label className="field-label">
             Asunto
             <input className="field" name="subject" required maxLength={140} />

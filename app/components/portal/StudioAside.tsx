@@ -25,7 +25,7 @@ export async function StudioAside({ extra }: { extra?: ReactNode }) {
       <Link className={item} href="/privado/difusion">
         Difusión
       </Link>
-      <form className="w-full md:w-auto" action="/api/portal/logout?next=/privado" method="post">
+      <form className="w-full md:w-auto" action="/privado/api/portal/logout?next=/privado" method="post">
         <button
           className="inline-flex min-h-11 w-full items-center text-ink hover:text-gilt md:size-11 md:justify-center"
           type="submit"

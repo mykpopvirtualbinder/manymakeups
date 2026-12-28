@@ -25,7 +25,7 @@ export function NewClientModal() {
             <p className="mt-3 text-sm text-ash">
               Creas la cuenta con su correo, le envías el enlace y ella elige la contraseña.
             </p>
-            <form action="/api/admin/clients" method="post" className="mt-6 grid gap-4 sm:grid-cols-2">
+            <form action="/privado/api/admin/clients" method="post" className="mt-6 grid gap-4 sm:grid-cols-2">
               <label className="field-label">
                 Nombre
                 <input className="field" name="name" required />

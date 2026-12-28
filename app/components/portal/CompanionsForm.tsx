@@ -283,7 +283,7 @@ export function RemoveCompanionButton({
             <p className="mt-4 text-sm leading-relaxed text-ash">
               Se quita de la ficha, con sus inspiraciones y las fotos de la prueba. No se puede deshacer.
             </p>
-            <form action="/api/admin/companions" method="post" className="mt-8 flex flex-wrap gap-3">
+            <form action="/privado/api/admin/companions" method="post" className="mt-8 flex flex-wrap gap-3">
               <input type="hidden" name="clientId" value={clientId} />
               <input type="hidden" name="intent" value="delete" />
               <input type="hidden" name="personIndex" value={index} />

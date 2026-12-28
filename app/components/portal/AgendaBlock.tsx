@@ -291,7 +291,7 @@ function StudioAppointmentMenu({ clientId, item }: { clientId: string; item: App
           >
             Anular
           </button>
-          <form action="/api/admin/reminders" method="post">
+          <form action="/privado/api/admin/reminders" method="post">
             <input type="hidden" name="intent" value="appointment" />
             <input type="hidden" name="clientId" value={clientId} />
             <input type="hidden" name="appointmentId" value={item.id} />
@@ -314,7 +314,7 @@ function StudioAppointmentMenu({ clientId, item }: { clientId: string; item: App
           >
             <h2 className="font-serif text-3xl">{mode === "edit" ? "Modificar cita" : "Anular cita"}</h2>
             {mode === "edit" ? (
-              <form action="/api/admin/appointments" method="post" className="mt-6 grid gap-4">
+              <form action="/privado/api/admin/appointments" method="post" className="mt-6 grid gap-4">
                 <input type="hidden" name="intent" value="update" />
                 <input type="hidden" name="clientId" value={clientId} />
                 <input type="hidden" name="editId" value={item.id} />
@@ -324,7 +324,7 @@ function StudioAppointmentMenu({ clientId, item }: { clientId: string; item: App
                 </button>
               </form>
             ) : (
-              <form action="/api/admin/appointments" method="post" className="mt-6">
+              <form action="/privado/api/admin/appointments" method="post" className="mt-6">
                 <input type="hidden" name="intent" value="cancel" />
                 <input type="hidden" name="clientId" value={clientId} />
                 <input type="hidden" name="editId" value={item.id} />
@@ -419,7 +419,7 @@ export function NewAppointmentModal({ clientId }: { clientId: string }) {
             aria-modal="true"
           >
             <h2 className="font-serif text-3xl">Nueva cita</h2>
-            <form action="/api/admin/appointments" method="post" className="mt-6 grid gap-4">
+            <form action="/privado/api/admin/appointments" method="post" className="mt-6 grid gap-4">
               <input type="hidden" name="clientId" value={clientId} />
               <AppointmentFields />
               <button className="btn-atelier self-start" type="submit">
@@ -481,7 +481,7 @@ export function AgendaLists({
               <p className="text-sm">
                 {item.title} · {item.date || "sin fecha"} {item.time}
               </p>
-              <form action="/api/admin/appointments" method="post">
+              <form action="/privado/api/admin/appointments" method="post">
                 <input type="hidden" name="clientId" value={clientId} />
                 <input type="hidden" name="deleteId" value={item.id} />
                 <button className="text-[0.68rem] uppercase tracking-[0.16em] text-ash hover:text-ink" type="submit">

@@ -100,7 +100,7 @@ export function OrderDesk({ orders, archive }: { orders: OrderRow[]; archive: bo
         {picking ? (
           <form
             className="flex flex-wrap items-center gap-2"
-            action="/api/admin/shop"
+            action="/privado/api/admin/shop"
             method="post"
             onSubmit={(event) => {
               const submitter = (event.nativeEvent as SubmitEvent).submitter;
@@ -238,7 +238,7 @@ function MarkForm({
   children: ReactNode;
 }) {
   return (
-    <form action="/api/admin/shop" method="post">
+    <form action="/privado/api/admin/shop" method="post">
       <input type="hidden" name="from" value="list" />
       <input type="hidden" name="return" value={back} />
       <input type="hidden" name="orderId" value={orderId} />

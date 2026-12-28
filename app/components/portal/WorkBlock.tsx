@@ -301,7 +301,7 @@ export function WorkForm({
   return (
     <div className="flex flex-col gap-6">
       {mode !== "photos" ? (
-        <form action="/api/admin/studio" method="post" className="flex flex-col gap-4">
+        <form action="/privado/api/admin/studio" method="post" className="flex flex-col gap-4">
           <input type="hidden" name="clientId" value={clientId} />
           <input type="hidden" name="tab" value={tab} />
           <input type="hidden" name="section" value={section} />
@@ -323,7 +323,7 @@ export function WorkForm({
             personKey={personKey}
             files={photos}
             clientId={clientId}
-            action="/api/admin/work"
+            action="/privado/api/admin/work"
             fieldName="person"
             label="Fotos de la prueba"
             tab={tab}
@@ -352,7 +352,7 @@ export function LookNotesForm({
   hairNotes: string;
 }) {
   return (
-    <form action="/api/admin/studio" method="post" className="flex max-w-xl flex-col gap-4">
+    <form action="/privado/api/admin/studio" method="post" className="flex max-w-xl flex-col gap-4">
       <input type="hidden" name="intent" value="notes" />
       <input type="hidden" name="clientId" value={clientId} />
       <input type="hidden" name="tab" value={tab} />

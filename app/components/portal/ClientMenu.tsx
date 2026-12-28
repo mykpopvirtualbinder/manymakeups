@@ -108,7 +108,7 @@ export function ClientMenu({
             </a>
           ) : null}
           {pending ? (
-            <form action="/api/admin/reminders" method="post">
+            <form action="/privado/api/admin/reminders" method="post">
               <input type="hidden" name="intent" value="activation" />
               <input type="hidden" name="clientId" value={id} />
               <button
@@ -119,7 +119,7 @@ export function ClientMenu({
               </button>
             </form>
           ) : null}
-          <form action="/api/admin/invite" method="post">
+          <form action="/privado/api/admin/invite" method="post">
             <input type="hidden" name="id" value={id} />
             <button
               type="submit"
@@ -176,7 +176,7 @@ export function ClientMenu({
         <p className="mt-5 text-sm leading-relaxed text-ash">
           Recibirá un enlace al panel de {name}, igual que lo ve ella. Solo puede añadir acompañantes.
         </p>
-        <form action="/api/admin/planners" method="post" className="mt-8 flex flex-col gap-4">
+        <form action="/privado/api/admin/planners" method="post" className="mt-8 flex flex-col gap-4">
           <input type="hidden" name="intent" value="create" />
           <input type="hidden" name="clientId" value={id} />
           <label className="field-label">
@@ -204,7 +204,7 @@ export function ClientMenu({
                   <p>{planner.name}</p>
                   <p className="text-sm text-ash">{planner.email}</p>
                 </div>
-                <form action="/api/admin/planners" method="post">
+                <form action="/privado/api/admin/planners" method="post">
                   <input type="hidden" name="intent" value="revoke" />
                   <input type="hidden" name="clientId" value={id} />
                   <input type="hidden" name="plannerId" value={planner.id} />
@@ -231,7 +231,7 @@ export function ClientMenu({
         <p className="mt-5 text-sm leading-relaxed text-ash">
           Se borra su ficha, los archivos y los avisos. No se puede deshacer.
         </p>
-        <form action="/api/admin/clients" method="post" className="mt-8 flex flex-wrap gap-3">
+        <form action="/privado/api/admin/clients" method="post" className="mt-8 flex flex-wrap gap-3">
           <input type="hidden" name="intent" value="delete" />
           <input type="hidden" name="id" value={id} />
           <button type="button" className="btn-atelier" popoverTarget={dialogId} popoverTargetAction="hide">

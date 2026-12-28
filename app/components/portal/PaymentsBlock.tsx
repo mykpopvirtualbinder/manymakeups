@@ -131,7 +131,7 @@ export function PaymentsForm({
       })
     : null;
   return (
-    <form action="/api/admin/payments" method="post" className="flex flex-col gap-6">
+    <form action="/privado/api/admin/payments" method="post" className="flex flex-col gap-6">
       <input type="hidden" name="clientId" value={clientId} />
       {guestIndex < 0 ? (
         <div key={who} className="grid gap-3 sm:grid-cols-3 sm:gap-6">

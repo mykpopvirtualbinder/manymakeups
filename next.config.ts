@@ -11,6 +11,14 @@ const nextConfig: NextConfig = {
     ],
     "/api/wp/planning": ["./lib/portal/fonts/CormorantGaramond-Medium.ttf", "./lib/portal/fonts/Outfit-Regular.ttf"],
   },
+  async rewrites() {
+    return [
+      {
+        source: "/privado/api/:path*",
+        destination: "/api/:path*",
+      },
+    ];
+  },
   async redirects() {
     return [
       {

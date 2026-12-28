@@ -203,7 +203,7 @@ export function PlanningForm({
 }) {
   const rows = peopleOf(eventName, event, people, portalEs);
   return (
-    <form action="/api/admin/planning" method="post" className="grid max-w-xl gap-4">
+    <form action="/privado/api/admin/planning" method="post" className="grid max-w-xl gap-4">
       <input type="hidden" name="clientId" value={clientId} />
       <label className="field-label">
         Localización
