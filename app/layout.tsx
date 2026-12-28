@@ -102,7 +102,10 @@ export async function generateMetadata(): Promise<Metadata> {
         }
       : { index: false, follow: false },
     verification: {
-      google: "yUryoHKWHZ50J3OlnsL85HhHZEH7TRLjI-cSSxc0_x0",
+      google: [
+        "yUryoHKWHZ50J3OlnsL85HhHZEH7TRLjI-cSSxc0_x0",
+        "CgWFIRTFkN8g2yFyRpThpiTs_mhNU_dMm0IphqpeBFQ",
+      ],
     },
   };
 }
