@@ -27,7 +27,7 @@ function startWidget() {
     merchant_id: GOOGLE_MERCHANT_ID,
     position: "RIGHT_BOTTOM",
     region: "ES",
-    mobileBottomMargin: 88,
+    mobileBottomMargin: 184,
   });
   started = true;
 }
