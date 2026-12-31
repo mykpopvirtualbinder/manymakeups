@@ -122,7 +122,7 @@ export async function POST(request: Request) {
     cardHref,
   );
 
-  const letters = [
+  const letters: { id: string; subject: string; text: string; html?: string }[] = [
     {
       id: "tarjeta-pedido",
       subject: `Pedido ${card.number}`,
