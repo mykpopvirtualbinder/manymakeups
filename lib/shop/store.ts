@@ -93,6 +93,34 @@ export async function saveCustomer(customer: Customer) {
   });
 }
 
+export async function getCustomerByConfirmTokenHash(tokenHash: string) {
+  const db = await readDb();
+  return db.customers.find((customer) => customer.emailConfirmTokenHash === tokenHash) ?? null;
+}
+
+export type OrderMailKey = "authorized" | "confirmed" | "bizum-paid" | "cancelled" | "shipped" | "refunded";
+
+/** Marca la carta como enviada. Si ya había salido, no se vuelve a mandar. */
+export async function claimOrderMail(orderId: string, key: OrderMailKey) {
+  return mutateShop((db) => {
+    const order = db.orders.find((item) => item.id === orderId);
+    if (!order) return false;
+    if (order.mailed?.[key]) return false;
+    order.mailed = { ...order.mailed, [key]: new Date().toISOString() };
+    return true;
+  });
+}
+
+export async function releaseOrderMail(orderId: string, key: OrderMailKey) {
+  await mutateShop((db) => {
+    const order = db.orders.find((item) => item.id === orderId);
+    if (!order?.mailed?.[key]) return;
+    const next = { ...order.mailed };
+    delete next[key];
+    order.mailed = next;
+  });
+}
+
 export async function deleteCustomers(ids: string[]) {
   const wanted = new Set(ids.filter(Boolean));
   if (!wanted.size) return 0;

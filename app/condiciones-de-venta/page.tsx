@@ -1,5 +1,4 @@
 import { LegalDoc } from "@/app/components/LegalDoc";
-import { PolicyAck } from "@/app/components/shop/PolicyAck";
 import { SaleTermsBody } from "@/app/components/shop/SaleTermsBody";
 import { getLocale, getMessages, pageMeta } from "@/lib/i18n";
 import type { Metadata } from "next";
@@ -22,7 +21,6 @@ export default async function CondicionesPage() {
       updated="6 de noviembre de 2026"
       updatedLabel="Última actualización"
     >
-      <PolicyAck />
       <SaleTermsBody />
     </LegalDoc>
   );

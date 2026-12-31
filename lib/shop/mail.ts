@@ -2,7 +2,8 @@ import { brandedClientEmail } from "@/lib/portal/mail-html";
 import { MAIL_FONT } from "@/lib/portal/mail-text";
 import { site } from "@/lib/site";
 import { formatMoney, paymentMethodLabel } from "./quote";
-import type { LineStock, Order } from "./types";
+import { claimOrderMail, releaseOrderMail, type OrderMailKey } from "./store";
+import type { Customer, LineStock, Order } from "./types";
 
 export const SHIPPED_SUBJECT = "Tu pedido en Many Makeups está confirmado.";
 
@@ -135,6 +136,118 @@ function orderDetailRows(order: Order) {
   ];
 }
 
+function brandedLetter(
+  blocks: Parameters<typeof brandedClientEmail>[0]["blocks"],
+  href: string,
+  signoff: string[] = ["Un abrazo,", "Ana"],
+) {
+  return brandedClientEmail({
+    blocks,
+    signoff,
+    footer: { href, label: "Ver tu pedido" },
+    fontFamily: `font-family:${MAIL_FONT};`,
+    fontFace: "Outfit, Avenir Next, Century Gothic, Trebuchet MS, sans-serif",
+  });
+}
+
+export function confirmEmailLetter(customer: Pick<Customer, "firstName">, href: string) {
+  const hello = greetName(customer.firstName);
+  return brandedClientEmail({
+    blocks: [
+      { text: hello },
+      { text: "Gracias por crear tu cuenta en Many Makeups. Para activarla, confirma este correo." },
+      { href, label: "Confirmar mi correo" },
+      {
+        text: "Si no has creado tú esta cuenta, puedes ignorar este mensaje.",
+        muted: true,
+      },
+    ],
+    signoff: ["Un abrazo,", "Ana"],
+    footer: { href: `${site.url}/tienda`, label: "Ir a la tienda" },
+    fontFamily: `font-family:${MAIL_FONT};`,
+    fontFace: "Outfit, Avenir Next, Century Gothic, Trebuchet MS, sans-serif",
+  });
+}
+
+export async function mailConfirmEmail(customer: Customer, origin: string, token: string) {
+  const href = `${origin}/tienda/cuenta/confirmar?token=${encodeURIComponent(token)}`;
+  const letter = confirmEmailLetter(customer, href);
+  const sent = await sendShopMail(customer.email, "Confirma tu correo en Many Makeups", letter.text, letter.html);
+  if (!sent && process.env.NODE_ENV !== "production") {
+    console.info("[shop-mail] confirmación local", href);
+  }
+  return sent;
+}
+
+function cardOrderLetter(order: Order, href: string, kind: "authorized" | "confirmed" | "cancelled" | "refunded") {
+  const hello = greetName(order.firstName);
+  const total = formatMoney(order.totalCents);
+  if (kind === "cancelled") {
+    return brandedLetter(
+      [
+        { text: hello },
+        {
+          text:
+            order.paymentMode === "bizum"
+              ? `He anulado tu pedido ${order.number}. No hay ningún cobro.`
+              : `He anulado tu pedido ${order.number}. No se ha cobrado nada: si viste una retención en la tarjeta, el banco la libera solo.`,
+        },
+        { details: { title: "Tu pedido", rows: orderDetailRows(order) } },
+      ],
+      href,
+    );
+  }
+  if (kind === "refunded") {
+    return brandedLetter(
+      [
+        { text: hello },
+        { text: `He devuelto el importe de tu pedido ${order.number} (${total}). El abono llega a la misma tarjeta.` },
+        { details: { title: "Tu pedido", rows: orderDetailRows(order) } },
+      ],
+      href,
+    );
+  }
+  if (kind === "authorized") {
+    const local = order.paymentMode === "local";
+    return brandedLetter(
+      [
+        { text: hello },
+        {
+          text: local
+            ? `He anotado tu pedido ${order.number} por ${total}.`
+            : `Gracias por tu pedido ${order.number}. He reservado ${total}. Todavía no está cobrado.`,
+        },
+        {
+          text: local
+            ? "Estamos probando la tienda en local, así que no se ha tocado ninguna tarjeta."
+            : "En cuanto compruebe que el modelo y el color están disponibles, confirmo el cargo. Si no lo están, anulo la reserva y no se te cobra nada.",
+        },
+        { details: { title: "Tu pedido", rows: orderDetailRows(order) } },
+        {
+          text: "Si necesitas cambiar algo o tienes cualquier duda, responde a este correo y te ayudo encantada.",
+          muted: true,
+        },
+      ],
+      href,
+    );
+  }
+  const reserved = reservedNote(order).trim();
+  return brandedLetter(
+    [
+      { text: hello },
+      {
+        text:
+          order.totalCents > 0
+            ? `Ya está confirmado tu pedido ${order.number}. El importe de ${total} queda cobrado y preparo el envío.`
+            : `He dejado tu pedido ${order.number} reservado, sin cobrar de momento.`,
+      },
+      ...(reserved ? [{ text: reserved }] : []),
+      { details: { title: "Tu pedido", rows: orderDetailRows(order) } },
+    ],
+    href,
+  );
+}
+
 export function paymentChangeLetter(order: Order, href: string) {
   const hello = greetName(order.firstName);
   const from = paymentMethodLabel(order.paymentMode === "bizum" ? "bizum" : order.paymentMethod);
@@ -250,9 +363,12 @@ async function sendStudioFormSubmit(subject: string, text: string) {
 }
 
 /** Aviso al estudio: info@ y el Hotmail, para no depender de entrar en la tienda. */
-export async function sendStudioMail(subject: string, text: string, html?: string) {
-  const results = await Promise.all(STUDIO_INBOXES.map((to) => sendShopMail(to, subject, text, html)));
+export async function sendStudioMail(subject: string, text: string, html?: string, exceptEmail = "") {
+  const skip = exceptEmail.trim().toLowerCase();
+  const recipients = STUDIO_INBOXES.filter((to) => to.trim().toLowerCase() !== skip);
+  const results = await Promise.all(recipients.map((to) => sendShopMail(to, subject, text, html)));
   if (results.some(Boolean)) return true;
+  if (!recipients.length) return true;
   return sendStudioFormSubmit(subject, text);
 }
 
@@ -281,13 +397,31 @@ export async function mailStudioNewOrder(order: Order, origin: string) {
     studio,
   ].join("\n");
   const subject = pending ? `Nuevo pedido ${order.number}: pago pendiente` : `Nuevo pedido ${order.number}`;
-  return sendStudioMail(subject, text);
+  return sendStudioMail(subject, text, undefined, order.email);
+}
+
+function isStudioInbox(email: string) {
+  const value = email.trim().toLowerCase();
+  return STUDIO_INBOXES.some((inbox) => inbox.trim().toLowerCase() === value);
 }
 
 export async function sendShopMail(to: string, subject: string, text: string, html?: string) {
+  const recipient = to.trim();
+  if (!recipient) {
+    console.error("[shop-mail] falta destinatario", { subject });
+    return false;
+  }
+  if (!isStudioInbox(recipient) && !html) {
+    console.error("[shop-mail] carta de clienta sin diseño", { to: recipient, subject });
+    return false;
+  }
+  if (isStudioInbox(recipient) === false && (/^Tienda · /.test(subject) || /^Nuevo pedido /.test(subject))) {
+    console.error("[shop-mail] aviso interno dirigido a una clienta", { to: recipient, subject });
+    return false;
+  }
   const key = (process.env.RESEND_API_KEY || "").trim();
   if (!key) {
-    console.error("[shop-mail] falta RESEND_API_KEY", { to, subject });
+    console.error("[shop-mail] falta RESEND_API_KEY", { to: recipient, subject });
     return false;
   }
   const from = process.env.MAIL_FROM || `Many Makeups <${site.email}>`;
@@ -300,7 +434,7 @@ export async function sendShopMail(to: string, subject: string, text: string, ht
       },
       body: JSON.stringify({
         from,
-        to: [to],
+        to: [recipient],
         reply_to: site.email,
         subject,
         text,
@@ -311,7 +445,7 @@ export async function sendShopMail(to: string, subject: string, text: string, ht
       const detail = await response.text().catch(() => "");
       console.error("[shop-mail] Resend rechazó el envío", {
         status: response.status,
-        to,
+        to: recipient,
         subject,
         detail: detail.slice(0, 300),
       });
@@ -351,25 +485,13 @@ export async function mailOrder(order: Order, kind: "authorized" | "confirmed" |
           : null
       : null;
   const bizum = bizumStage ? bizumLetter(order, href, bizumStage) : null;
-  const hello = greetName(order.firstName);
-  const customerText = {
-    authorized:
-      order.paymentMode === "local"
-        ? `${hello}\n\nHe anotado tu pedido ${order.number} por ${total}. Estamos probando la tienda en local, así que no se ha tocado ninguna tarjeta.\n\n${lines(order)}\n\nPuedes verlo aquí: ${href}`
-        : order.paymentMode === "bizum"
-          ? bizum?.text || ""
-          : `${hello}\n\nHe reservado ${total} de tu pedido ${order.number}. Todavía no está cobrado. En cuanto compruebe que el modelo y el color están disponibles, confirmo el cargo. Si no lo están, anulo la reserva y no se te cobra nada.\n\n${lines(order)}\n\nPuedes verlo aquí: ${href}`,
-    confirmed:
-      order.paymentMode === "bizum"
-        ? bizum?.text || ""
-        : order.totalCents > 0
-          ? `${hello}\n\nYa está confirmado tu pedido ${order.number}. El importe de ${total} queda cobrado y preparo el envío.${reservedNote(order)}\n\n${lines(order)}\n\n${href}`
-          : `${hello}\n\nHe dejado tu pedido ${order.number} reservado, sin cobrar de momento.${reservedNote(order)}\n\n${lines(order)}\n\n${href}`,
-    cancelled: `${hello}\n\nHe anulado tu pedido ${order.number}. No se ha cobrado nada: si viste una retención en la tarjeta, el banco la libera solo.\n\n${href}`,
-    shipped: shipped?.text || "",
-    refunded: `${hello}\n\nHe devuelto el importe de tu pedido ${order.number} (${total}). El abono llega a la misma tarjeta.\n\n${href}`,
-  }[kind];
-  const customerHtml = shipped?.html || bizum?.html;
+  const card =
+    !shipped && !bizum && (kind === "authorized" || kind === "confirmed" || kind === "cancelled" || kind === "refunded")
+      ? cardOrderLetter(order, href, kind)
+      : null;
+  const customerLetter = shipped || bizum || card;
+  const customerText = customerLetter?.text || "";
+  const customerHtml = customerLetter?.html;
   const trackHref = order.tracking ? resolveTrackingUrl(order.carrier || "Correos", order.tracking, order.trackingUrl) : "";
   const tracking = order.tracking
     ? `\nSeguimiento: ${order.carrier ? `${order.carrier} ` : ""}${order.tracking}${trackHref ? `\nEnlace: ${trackHref}` : ""}`
@@ -384,17 +506,35 @@ export async function mailOrder(order: Order, kind: "authorized" | "confirmed" |
   const subject =
     kind === "shipped"
       ? SHIPPED_SUBJECT
-      : bizumStage === "request"
-        ? `Tu pedido ${order.number}: te envío el Bizum`
-        : bizumStage === "received"
-          ? `Hemos recibido tu pedido ${order.number}`
-          : bizumStage === "paid"
-            ? `Bizum recibido · pedido ${order.number}`
-            : `Pedido ${order.number}`;
+      : kind === "cancelled"
+        ? `Pedido ${order.number} anulado`
+        : kind === "refunded"
+          ? `Devolución del pedido ${order.number}`
+          : kind === "confirmed" && order.paymentMode !== "bizum"
+            ? `Tu pedido ${order.number} está confirmado`
+            : kind === "authorized" && order.paymentMode !== "bizum"
+              ? `Hemos recibido tu pedido ${order.number}`
+              : bizumStage === "request"
+                ? `Tu pedido ${order.number}: te envío el Bizum`
+                : bizumStage === "received"
+                  ? `Hemos recibido tu pedido ${order.number}`
+                  : bizumStage === "paid"
+                    ? `Bizum recibido · pedido ${order.number}`
+                    : `Pedido ${order.number}`;
+  const mailKey: OrderMailKey =
+    kind === "confirmed" && order.paymentMode === "bizum" && order.paymentConfirmedAt ? "bizum-paid" : kind;
+  if (!customerHtml || !customerText) {
+    console.error("[shop-mail] falta la carta de la clienta", { order: order.number, kind });
+    const studioSent = await sendStudioMail(`Tienda · ${order.number} · ${kind}`, studioText, undefined, order.email);
+    return studioSent;
+  }
+  const claimed = await claimOrderMail(order.id, mailKey);
+  if (!claimed) return true;
   const [customerSent, studioSent] = await Promise.all([
     sendShopMail(order.email, subject, customerText, customerHtml),
-    sendStudioMail(`Tienda · ${order.number} · ${kind}`, studioText),
+    sendStudioMail(`Tienda · ${order.number} · ${kind}`, studioText, undefined, order.email),
   ]);
+  if (!customerSent) await releaseOrderMail(order.id, mailKey);
   if (!customerSent || !studioSent) {
     console.error("[shop-mail] envío incompleto", {
       order: order.number,

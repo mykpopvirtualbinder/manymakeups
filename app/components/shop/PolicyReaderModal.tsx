@@ -26,27 +26,35 @@ export function PolicyReaderModal({
   const { locale } = useI18n();
   const titleId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(() => Math.min(STEPS.length - 1, Math.max(0, startAt)));
+  const [reachedEnd, setReachedEnd] = useState(false);
   const last = step >= STEPS.length - 1;
   const current = STEPS[step];
 
-  useEffect(() => {
-    if (!open) return;
-    setStep(Math.min(STEPS.length - 1, Math.max(0, startAt)));
-  }, [open, startAt]);
+  function updateReachedEnd() {
+    const node = bodyRef.current;
+    if (!node) return;
+    const remaining = node.scrollHeight - node.scrollTop - node.clientHeight;
+    setReachedEnd(remaining <= 24);
+  }
 
   useEffect(() => {
     if (!open) return;
-    bodyRef.current?.scrollTo({ top: 0 });
+    const node = bodyRef.current;
+    node?.scrollTo({ top: 0 });
+    const frame = window.requestAnimationFrame(updateReachedEnd);
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     function onKey(event: KeyboardEvent) {
       if (event.key === "Escape") onClose();
     }
     window.addEventListener("keydown", onKey);
+    node?.addEventListener("scroll", updateReachedEnd, { passive: true });
     return () => {
+      window.cancelAnimationFrame(frame);
       document.body.style.overflow = previous;
       window.removeEventListener("keydown", onKey);
+      node?.removeEventListener("scroll", updateReachedEnd);
     };
   }, [open, step, onClose]);
 
@@ -58,11 +66,13 @@ export function PolicyReaderModal({
   else body = <PolicyBody doc={returnsPolicy(locale)} locale={locale} />;
 
   function advance() {
+    if (!reachedEnd) return;
     markPolicyRead(current.key);
     if (last) {
       onClose();
       return;
     }
+    setReachedEnd(false);
     setStep((value) => value + 1);
   }
 
@@ -105,9 +115,14 @@ export function PolicyReaderModal({
               </span>
             ))}
           </p>
-          <button type="button" className="btn-atelier-solid btn-atelier shrink-0" onClick={advance}>
-            {last ? "Finalizar" : "Siguiente"}
-          </button>
+          <div className="flex flex-col items-end gap-2">
+            {!reachedEnd ? (
+              <p className="text-[0.68rem] uppercase tracking-[0.14em] text-ash">Baja hasta el final para continuar</p>
+            ) : null}
+            <button type="button" className="btn-atelier-solid btn-atelier shrink-0" onClick={advance} disabled={!reachedEnd}>
+              {last ? "Finalizar" : "Siguiente"}
+            </button>
+          </div>
         </footer>
       </div>
     </div>

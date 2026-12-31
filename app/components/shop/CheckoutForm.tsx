@@ -11,7 +11,7 @@ import { PayBox } from "./PayBox";
 import { PolicyReaderModal } from "./PolicyReaderModal";
 import { QuoteList } from "./QuoteList";
 import { readCart, writeCart, type CartLine } from "./cart-store";
-import { allPoliciesRead, onPolicyAck, readPolicyAck, type PolicyKey } from "./policy-ack";
+import { allPoliciesRead, clearPolicyAck, onPolicyAck, readPolicyAck, type PolicyKey } from "./policy-ack";
 
 const POLICY_LINKS: Array<{ key: PolicyKey; label: string }> = [
   { key: "sale", label: "condiciones de venta" },
@@ -49,12 +49,12 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
 
   useEffect(() => {
     setLines(readCart());
+    clearPolicyAck();
     const sync = () => {
       const next = readPolicyAck();
       setPolicies(next);
       if (!allPoliciesRead(next)) setAccepted(false);
     };
-    sync();
     return onPolicyAck(sync);
   }, []);
 
@@ -208,7 +208,7 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
           </label>
           {!policiesReady ? (
             <p className="text-sm leading-relaxed text-ash">
-              Pulsa un enlace, lee cada documento con Siguiente y Finalizar. El cheque se activará al terminar los tres.
+              Pulsa un enlace y lee cada documento hasta el final. El cheque se activará al terminar los tres.
             </p>
           ) : null}
         </div>
@@ -304,7 +304,12 @@ export function CheckoutForm({ customer, local }: { customer: PublicCustomer; lo
         </ul>
         <QuoteList quote={quote} />
       </aside>
-      <PolicyReaderModal open={readerOpen} startAt={readerStart} onClose={() => setReaderOpen(false)} />
+      <PolicyReaderModal
+        key={readerOpen ? `open-${readerStart}` : "closed"}
+        open={readerOpen}
+        startAt={readerStart}
+        onClose={() => setReaderOpen(false)}
+      />
     </form>
   );
 }

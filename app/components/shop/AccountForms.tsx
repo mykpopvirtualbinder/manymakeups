@@ -104,7 +104,47 @@ export function AccountForms({ next }: { next: string }) {
   );
 }
 
-export function AccountHome({ customer, admin = false }: { customer: PublicCustomer; admin?: boolean }) {
+function ConfirmNotice({ email }: { email: string }) {
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function resend() {
+    setBusy(true);
+    setError("");
+    const response = await fetch("/api/shop/resend-confirm", { method: "POST" });
+    const data = (await response.json().catch(() => null)) as { error?: string } | null;
+    setBusy(false);
+    if (!response.ok) {
+      setError(data?.error || "No he podido reenviar el correo.");
+      return;
+    }
+    setSent(true);
+  }
+
+  return (
+    <div className="mt-6 border border-gilt/50 bg-linen/70 px-4 py-3 text-sm leading-relaxed text-ink">
+      <p>
+        Confirma {email} para poder comprar. Te he enviado un correo con el enlace. Si no lo ves, mira también en spam.
+      </p>
+      {error ? <p className="mt-2">{error}</p> : null}
+      {sent ? <p className="mt-2 text-ash">Te he enviado otro correo.</p> : null}
+      <button className="btn-atelier mt-4" type="button" onClick={resend} disabled={busy}>
+        {busy ? "Enviando…" : "Reenviar el correo"}
+      </button>
+    </div>
+  );
+}
+
+export function AccountHome({
+  customer,
+  admin = false,
+  justConfirmed = false,
+}: {
+  customer: PublicCustomer;
+  admin?: boolean;
+  justConfirmed?: boolean;
+}) {
   const [address, setAddress] = useState<AddressValue>({
     street: customer.street,
     extra: customer.extra,
@@ -147,6 +187,8 @@ export function AccountHome({ customer, admin = false }: { customer: PublicCusto
   return (
     <div className="max-w-2xl">
       <p className="text-sm text-ash">{customer.email}</p>
+      {justConfirmed ? <p className="mt-4 text-sm text-ink">Correo confirmado. Ya puedes comprar.</p> : null}
+      {!customer.emailVerified ? <ConfirmNotice email={customer.email} /> : null}
       <div className="mt-4 flex flex-wrap gap-6 text-[0.68rem] uppercase tracking-[0.18em]">
         <a className="text-ink hover:text-gilt" href="/tienda/cuenta/pedidos">
           Mis pedidos

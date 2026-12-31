@@ -15,9 +15,15 @@ export type Customer = ShopAddress & {
   lastName: string;
   dni: string;
   createdAt: string;
+  /** Cuentas antiguas sin este campo se consideran ya confirmadas. */
+  emailVerifiedAt?: string;
+  emailConfirmTokenHash?: string;
+  emailConfirmSentAt?: string;
 };
 
-export type PublicCustomer = Omit<Customer, "passwordHash">;
+export type PublicCustomer = Omit<Customer, "passwordHash" | "emailConfirmTokenHash" | "emailConfirmSentAt"> & {
+  emailVerified: boolean;
+};
 
 export type LineStock = "pending" | "yes" | "no" | "reserved";
 
@@ -91,6 +97,8 @@ export type Order = {
   cancelledAt: string;
   refundedAt: string;
   archivedAt?: string;
+  /** Evita repetir la misma carta si el webhook y la página coinciden. */
+  mailed?: Partial<Record<"authorized" | "confirmed" | "bizum-paid" | "cancelled" | "shipped" | "refunded", string>>;
 };
 
 export type ShopDb = {
@@ -102,6 +110,11 @@ export type ShopDb = {
 
 export function emptyShopDb(): ShopDb {
   return { customers: [], orders: [], orderSeq: 0, invoiceSeq: 0 };
+}
+
+export function customerEmailConfirmed(customer: Pick<Customer, "emailVerifiedAt" | "emailConfirmTokenHash">) {
+  if (customer.emailVerifiedAt) return true;
+  return !customer.emailConfirmTokenHash;
 }
 
 export function toPublicCustomer(customer: Customer): PublicCustomer {
@@ -118,5 +131,7 @@ export function toPublicCustomer(customer: Customer): PublicCustomer {
     city: customer.city,
     province: customer.province,
     createdAt: customer.createdAt,
+    emailVerifiedAt: customer.emailVerifiedAt,
+    emailVerified: customerEmailConfirmed(customer),
   };
 }

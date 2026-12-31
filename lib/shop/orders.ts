@@ -6,8 +6,8 @@ import { captureHold, createHold, createReserveCheckout, paymentMode, readHold, 
 import { isExemptProvince } from "./places";
 import { ALT_PAYMENT_FEE_RATE, baseFromGross, isFeePaymentMethod, isPaymentChangeMethod, paymentFeeCents, quoteOrder } from "./quote";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { freshId, getOrder, listOrders, listOrdersByCustomer, mutateShop, nextNumber, saveCustomer } from "./store";
-import type { Customer, LineStock, Order, OrderStatus } from "./types";
+import { freshId, getOrder, listOrders, listOrdersByCustomer, mutateShop, nextNumber, releaseOrderMail, saveCustomer } from "./store";
+import { customerEmailConfirmed, type Customer, type LineStock, type Order, type OrderStatus } from "./types";
 import { addressIssue, clip, dniIssue, normalizeDni } from "./validate";
 import { site } from "@/lib/site";
 
@@ -58,6 +58,9 @@ function rememberAddress(customer: Customer, order: Order) {
 }
 
 export async function placeOrder(customer: Customer, input: CheckoutInput, origin: string) {
+  if (!customerEmailConfirmed(customer)) {
+    throw new ShopError("Confirma tu correo antes de comprar.");
+  }
   const preferBizum = input.paymentChoice === "bizum";
   const mode = preferBizum ? "bizum" : paymentMode();
   if (mode === "unavailable") {
@@ -424,6 +427,9 @@ export async function confirmPaymentMethodChange(orderId: string, customerId: st
       current.paymentChangeToken = "";
     });
     if (!saved) throw new ShopError("No he podido guardar el cambio a Bizum.");
+    await releaseOrderMail(saved.id, "authorized");
+    await releaseOrderMail(saved.id, "confirmed");
+    await releaseOrderMail(saved.id, "bizum-paid");
     await mailOrder(saved, "authorized", mailOrigin(origin));
     return saved;
   }
@@ -472,6 +478,9 @@ export async function confirmPaymentMethodChange(orderId: string, customerId: st
     }
     throw new ShopError("No he podido guardar el cambio de pago.");
   }
+  await releaseOrderMail(saved.id, "authorized");
+  await releaseOrderMail(saved.id, "confirmed");
+  await releaseOrderMail(saved.id, "bizum-paid");
   return saved;
 }
 
