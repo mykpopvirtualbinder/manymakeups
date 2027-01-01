@@ -1,10 +1,10 @@
 import { getProduct, productName } from "./catalog";
 import { getColor } from "./colors";
 import { syncOrderToEventae, syncRefundToEventae, paymentSettled } from "./eventae-sync";
-import { mailOrder, mailPaymentChange, mailStudioNewOrder } from "./mail";
+import { mailOrder, mailPaymentChange, mailStudioNewOrder, sendStudioMail } from "./mail";
 import { captureHold, createHold, createReserveCheckout, paymentMode, readHold, refundHold, releaseHold, stripeClient, updateHoldAmount } from "./payments";
 import { isExemptProvince } from "./places";
-import { ALT_PAYMENT_FEE_RATE, baseFromGross, isFeePaymentMethod, isPaymentChangeMethod, paymentFeeCents, quoteOrder } from "./quote";
+import { ALT_PAYMENT_FEE_RATE, baseFromGross, formatMoney, isFeePaymentMethod, isPaymentChangeMethod, paymentFeeCents, quoteOrder } from "./quote";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { freshId, getOrder, listOrders, listOrdersByCustomer, mutateShop, nextNumber, releaseOrderMail, saveCustomer } from "./store";
 import { customerEmailConfirmed, type Customer, type LineStock, type Order, type OrderStatus } from "./types";
@@ -232,12 +232,11 @@ export async function placeOrder(customer: Customer, input: CheckoutInput, origi
     db.orders.push(order);
   });
   await rememberAddress(customer, order);
+  const studioMailed = await mailStudioNewOrder(order, origin);
+  if (!studioMailed) console.error("[shop-mail] no se avisó al estudio del pedido nuevo", order.number);
   if (order.status === "authorized") {
     const mailed = await mailOrder(order, "authorized", origin);
     if (!mailed) console.error("[shop-mail] no se envió el aviso de pedido autorizado", order.number);
-  } else {
-    const mailed = await mailStudioNewOrder(order, origin);
-    if (!mailed) console.error("[shop-mail] no se avisó al estudio del pedido nuevo", order.number);
   }
   return { order, clientSecret };
 }
@@ -431,6 +430,10 @@ export async function confirmPaymentMethodChange(orderId: string, customerId: st
     await releaseOrderMail(saved.id, "confirmed");
     await releaseOrderMail(saved.id, "bizum-paid");
     await mailOrder(saved, "authorized", mailOrigin(origin));
+    await sendStudioMail(
+      `Pedido ${saved.number}: pago cambiado a Bizum`,
+      `El pedido ${saved.number} pasa a Bizum. Total ${formatMoney(saved.totalCents)}. Todavía no está cobrado.\n\n${mailOrigin(origin)}/privado/tienda/${saved.id}`,
+    );
     return saved;
   }
 

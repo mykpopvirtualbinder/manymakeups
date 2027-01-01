@@ -337,7 +337,17 @@ export function bizumLetter(order: Order, href: string, stage: "received" | "req
   });
 }
 
-const STUDIO_INBOXES = [site.email, "anabmtnez78@hotmail.com"];
+const STUDIO_INBOX = site.email.trim().toLowerCase();
+
+function isStudioNotice(subject: string) {
+  return (
+    /^Tienda · /.test(subject) ||
+    /^Nuevo pedido /.test(subject) ||
+    /^Pago confirmado/.test(subject) ||
+    /^Pedido confirmado/.test(subject) ||
+    /^Pedido .+pago cambiado a Bizum/.test(subject)
+  );
+}
 
 async function sendStudioFormSubmit(subject: string, text: string) {
   try {
@@ -362,14 +372,22 @@ async function sendStudioFormSubmit(subject: string, text: string) {
   }
 }
 
-/** Aviso al estudio: info@ y el Hotmail, para no depender de entrar en la tienda. */
-export async function sendStudioMail(subject: string, text: string, html?: string, exceptEmail = "") {
-  const skip = exceptEmail.trim().toLowerCase();
-  const recipients = STUDIO_INBOXES.filter((to) => to.trim().toLowerCase() !== skip);
-  const results = await Promise.all(recipients.map((to) => sendShopMail(to, subject, text, html)));
-  if (results.some(Boolean)) return true;
-  if (!recipients.length) return true;
-  return sendStudioFormSubmit(subject, text);
+async function storeStudioCopy(subject: string, text: string) {
+  try {
+    const { storeStudioNotice } = await import("@/lib/portal/mail-store");
+    await storeStudioNotice(subject, text);
+    return true;
+  } catch (err) {
+    console.error("[shop-mail] no se guardó el aviso en info@", err);
+    return false;
+  }
+}
+
+/** Aviso interno: solo a info@. La clienta no recibe estas copias. */
+export async function sendStudioMail(subject: string, text: string) {
+  const [stored, submitted] = await Promise.all([storeStudioCopy(subject, text), sendStudioFormSubmit(subject, text)]);
+  if (stored || submitted) return true;
+  return sendShopMail(site.email, subject, text);
 }
 
 export async function mailStudioNewOrder(order: Order, origin: string) {
@@ -397,12 +415,11 @@ export async function mailStudioNewOrder(order: Order, origin: string) {
     studio,
   ].join("\n");
   const subject = pending ? `Nuevo pedido ${order.number}: pago pendiente` : `Nuevo pedido ${order.number}`;
-  return sendStudioMail(subject, text, undefined, order.email);
+  return sendStudioMail(subject, text);
 }
 
 function isStudioInbox(email: string) {
-  const value = email.trim().toLowerCase();
-  return STUDIO_INBOXES.some((inbox) => inbox.trim().toLowerCase() === value);
+  return email.trim().toLowerCase() === STUDIO_INBOX;
 }
 
 export async function sendShopMail(to: string, subject: string, text: string, html?: string) {
@@ -411,12 +428,12 @@ export async function sendShopMail(to: string, subject: string, text: string, ht
     console.error("[shop-mail] falta destinatario", { subject });
     return false;
   }
-  if (!isStudioInbox(recipient) && !html) {
-    console.error("[shop-mail] carta de clienta sin diseño", { to: recipient, subject });
+  if (isStudioNotice(subject) && !isStudioInbox(recipient)) {
+    console.error("[shop-mail] aviso interno dirigido a una clienta", { to: recipient, subject });
     return false;
   }
-  if (isStudioInbox(recipient) === false && (/^Tienda · /.test(subject) || /^Nuevo pedido /.test(subject))) {
-    console.error("[shop-mail] aviso interno dirigido a una clienta", { to: recipient, subject });
+  if (!isStudioInbox(recipient) && !html) {
+    console.error("[shop-mail] carta de clienta sin diseño", { to: recipient, subject });
     return false;
   }
   const key = (process.env.RESEND_API_KEY || "").trim();
@@ -503,6 +520,16 @@ export async function mailOrder(order: Order, kind: "authorized" | "confirmed" |
         : " Pago: Bizum pendiente de confirmar."
       : "";
   const studioText = `Pedido ${order.number} de ${who} (${order.email}, ${order.phone}). Estado: ${kind}. Total ${total}.${order.exempt ? " Sin IVA (Canarias, Ceuta o Melilla)." : ""}${payNote}\n\n${lines(order)}\n\n${order.address.street}, ${order.address.extra}\n${order.address.postalCode} ${order.address.city}, ${order.address.province}${tracking}\n\n${studio}`;
+  const studioSubject =
+    kind === "authorized" && order.paymentMode === "stripe"
+      ? `Pago confirmado · ${order.number}`
+      : kind === "authorized"
+        ? `Nuevo pedido ${order.number}`
+        : kind === "confirmed" && order.paymentMode === "bizum" && order.paymentConfirmedAt
+          ? `Pago confirmado · ${order.number}`
+          : kind === "confirmed" && order.paymentMode !== "bizum"
+            ? `Pedido confirmado · ${order.number}`
+            : `Tienda · ${order.number} · ${kind}`;
   const subject =
     kind === "shipped"
       ? SHIPPED_SUBJECT
@@ -523,16 +550,17 @@ export async function mailOrder(order: Order, kind: "authorized" | "confirmed" |
                     : `Pedido ${order.number}`;
   const mailKey: OrderMailKey =
     kind === "confirmed" && order.paymentMode === "bizum" && order.paymentConfirmedAt ? "bizum-paid" : kind;
+  // El pedido nuevo ya avisó al estudio. En Bizum/local el alta del pedido no es un pago confirmado.
+  const notifyStudio = !(kind === "authorized" && order.paymentMode !== "stripe");
   if (!customerHtml || !customerText) {
     console.error("[shop-mail] falta la carta de la clienta", { order: order.number, kind });
-    const studioSent = await sendStudioMail(`Tienda · ${order.number} · ${kind}`, studioText, undefined, order.email);
-    return studioSent;
+    return notifyStudio ? sendStudioMail(studioSubject, studioText) : false;
   }
   const claimed = await claimOrderMail(order.id, mailKey);
   if (!claimed) return true;
   const [customerSent, studioSent] = await Promise.all([
     sendShopMail(order.email, subject, customerText, customerHtml),
-    sendStudioMail(`Tienda · ${order.number} · ${kind}`, studioText, undefined, order.email),
+    notifyStudio ? sendStudioMail(studioSubject, studioText) : Promise.resolve(true),
   ]);
   if (!customerSent) await releaseOrderMail(order.id, mailKey);
   if (!customerSent || !studioSent) {

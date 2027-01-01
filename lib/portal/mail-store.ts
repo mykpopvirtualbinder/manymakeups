@@ -382,15 +382,66 @@ async function saveRecord(record: MailRecord, files: Array<{ id: string; bytes: 
   await writeList(record.account, record.folder, [summaryOf(record), ...rows].slice(0, 500));
 }
 
+/** Copia interna en info@: el aviso de la tienda no depende de que Resend se reenvíe a sí mismo. */
+export async function storeStudioNotice(subject: string, text: string) {
+  const box = mailboxByKey("info");
+  if (!box) throw new Error("BAD_ACCOUNT");
+  const cleanSubject = subject.replace(/[\r\n\0]/g, "").trim().slice(0, 500) || "Aviso de la tienda";
+  const cleanText = text.replace(/\0/g, "").slice(0, 200_000);
+  const rows = await readList("info", "inbox");
+  const cutoff = Date.now() - 30 * 60 * 1000;
+  if (rows.some((row) => row.subject === cleanSubject && Date.parse(row.createdAt) >= cutoff)) return;
+  const id = newId();
+  const record: MailRecord = {
+    id,
+    account: "info",
+    folder: "inbox",
+    from: `"Tienda Many Makeups" <${site.email}>`,
+    to: box.address,
+    subject: cleanSubject,
+    seen: false,
+    files: 0,
+    createdAt: new Date().toISOString(),
+    messageId: `studio-notice:${id}`,
+    text: cleanText,
+    html: "",
+    inReplyTo: "",
+    attachments: [],
+  };
+  await saveRecord(record, []);
+  try {
+    const { sendAdminPush } = await import("@/lib/portal/web-push");
+    await sendAdminPush({
+      title: record.subject,
+      body: box.address,
+      url: "/privado/correo",
+      tag: "mm-correo",
+    });
+  } catch {
+    /* el aviso ya está en info@ */
+  }
+}
+
 export async function storeIncoming(raw: Buffer, envelopeTo: string) {
   const mail = await simpleParser(raw);
   const headerTo = addressText(mail.to);
   const box = mailboxFromRecipients(envelopeTo, headerTo);
   if (!box) throw new Error("FOREIGN_RECIPIENT");
   const messageId = (mail.messageId || "").replace(/[\r\n\0]/g, "").trim().slice(0, 500);
-  if (messageId) {
+  const incomingSubject = (mail.subject || "(sin asunto)").replace(/[\r\n\0]/g, "").trim().slice(0, 500) || "(sin asunto)";
+  if (messageId || box.key === "info") {
     const existing = await readList(box.key, "inbox");
-    if (existing.some((row) => row.messageId === messageId)) return;
+    if (messageId && existing.some((row) => row.messageId === messageId)) return;
+    if (box.key === "info") {
+      const cutoff = Date.now() - 30 * 60 * 1000;
+      const already = existing.some(
+        (row) =>
+          row.subject === incomingSubject &&
+          Date.parse(row.createdAt) >= cutoff &&
+          (row.messageId.startsWith("studio-notice:") || /Tienda Many Makeups/i.test(row.from)),
+      );
+      if (already) return;
+    }
   }
   const parsed = (mail.attachments || [])
     .map((file, index) => ({
@@ -416,7 +467,7 @@ export async function storeIncoming(raw: Buffer, envelopeTo: string) {
     folder: "inbox",
     from: (mail.from?.text || "").slice(0, 500),
     to: (headerTo || envelopeTo || box.address).slice(0, 500),
-    subject: (mail.subject || "(sin asunto)").replace(/[\r\n\0]/g, "").trim().slice(0, 500) || "(sin asunto)",
+    subject: incomingSubject,
     seen: false,
     files: kept.length,
     createdAt: mail.date && !Number.isNaN(mail.date.getTime()) ? mail.date.toISOString() : new Date().toISOString(),
